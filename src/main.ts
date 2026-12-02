@@ -1043,7 +1043,7 @@ const TIERS: [number, string, number][] = [
 function hype(text: string, kind: "tier" | "kill" | "small" = "tier", level = 0) {
   for (const old of $("hypes").querySelectorAll(`.hype-${kind}`)) old.remove(); // la nuova sostituisce la vecchia
   const el = document.createElement("div");
-  el.className = `hype hype-${kind} lv${level}`;
+  el.className = `hype hype-${kind} lv${level}${text.length > 11 ? " long" : ""}`;
   el.textContent = text;
   $("hypes").append(el);
   window.setTimeout(() => el.remove(), kind === "small" ? 1200 : 1500);
