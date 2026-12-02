@@ -15,6 +15,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const kindOf: number[] = []; // id del tosaerba -> indice in KINDS
 const kindFor = (m: Mower) => KINDS[kindOf[m.id] ?? 0];
 const WIN = 0.95;
+const COVER = qs.has("cover"); // scena ferma per copertina e locandine
 
 // ---------- renderer ----------
 const canvas = $<HTMLCanvasElement>("game");
@@ -806,7 +807,7 @@ function updateViews(dt: number, t: number) {
     v.wasAlive = m.alive;
     root.visible = m.alive;
     v.glow.visible = m.alive;
-    v.label.visible = m.alive && (state !== "title" || !m.player);
+    v.label.visible = m.alive && (state !== "title" || !m.player) && !coverMode;
     if (!m.alive) {
       updateTrail(v, t);
       continue;
@@ -909,7 +910,7 @@ function newWorld(withPlayer: boolean) {
   world = new World(seed);
   me = null;
   const names = shuffle(BOT_NAMES.slice());
-  const others = shuffle(KINDS.map((_, i) => i).filter((i) => !withPlayer || i !== skin));
+  const others = COVER ? [7, 6, 10, 5, 3, 2, 8, 4, 0, 1, 11] : shuffle(KINDS.map((_, i) => i).filter((i) => !withPlayer || i !== skin));
   kindOf.length = 0;
   if (withPlayer) {
     me = world.add(nickLabel(), KINDS[skin].color, true, qs.has("bot"));
@@ -928,6 +929,11 @@ function newWorld(withPlayer: boolean) {
   retarget(world.field, true);
   lastVersion = world.field.version;
   follow = me ?? world.mowers[0];
+  if (qs.has("god") && me) {
+    // solo per screenshot: il giocatore non muore
+    const kill = world.kill.bind(world);
+    world.kill = (m, by, c) => (m === me ? undefined : kill(m, by, c));
+  }
   const t = Number(qs.get("t") || 0);
   for (let i = 0; i < t * 60; i++) {
     world.step(1 / 60);
@@ -1202,6 +1208,7 @@ async function loadBoard(el: HTMLElement) {
 // ---------- HUD ----------
 let hudT = 0;
 let crownOn: Mower | null = null;
+let coverMode = false;
 let lastSorpasso = 0;
 function updateHud(dt: number) {
   hudT -= dt;
@@ -1247,6 +1254,20 @@ function li(m: Mower, s: number, rank: number) {
 // dt = 1 per agganciare subito. In partita la camera segue il giocatore senza ritardo (niente scatti
 // relativi tra lui e lo sfondo); nel menu scivola morbida da un bot all'altro.
 function placeCamera(dt: number) {
+  if (coverMode) {
+    camera.position.set(0, 6.2, 9.5);
+    camera.lookAt(0, 0.6, -1.2);
+    camera.fov = 40;
+    camera.updateProjectionMatrix();
+    sun.position.set(10, 25, 12);
+    sun.target.position.set(0, 0, 0);
+    camTarget.set(0, 0, 0);
+    if (Math.random() < 0.9) {
+      const a = Math.random() * Math.PI * 2;
+      spark(Math.cos(a) * 6, 4 + Math.random() * 3, Math.sin(a) * 4 - 1, 0, -1, 0, LUCI[Math.floor(Math.random() * 4)], 2.5, 1.2, 0.4);
+    }
+    return;
+  }
   const portrait = camera.aspect < 1;
   let h = state === "title" ? 34 : 17 + Math.sqrt(me ? world.field.share(me.id) : 0) * 16;
   // fuori casa la camera si allarga un po' (senso di velocità e di rischio)
@@ -1422,7 +1443,7 @@ function refreshSkin() {
   $("skin-desc").textContent = k.desc;
   // anteprima: il primo bot del menu prende il colore scelto
   const v = views[0];
-  if (v && state === "title") {
+  if (v && state === "title" && !COVER) {
     scene.remove(v.model.root);
     v.m.color = k.color;
     kindOf[v.m.id] = skin;
@@ -1477,7 +1498,7 @@ function frame(now: number) {
     steer(dt);
     const n = Math.max(1, Math.ceil(dt / STEP - 1e-6));
     for (let k = 0; k < n; k++) {
-      world.step(dt / n);
+      if (!coverMode) world.step(dt / n);
       for (const e of world.events) handle(e);
       world.events.length = 0;
       if (state === "title" && follow && !follow.alive) follow = world.mowers.find((m) => m.alive) ?? follow;
@@ -1529,6 +1550,45 @@ resize();
 applyTheme();
 toTitle();
 if (qs.has("play")) play();
+if (COVER) stageCover();
+
+// Copertina: notte, prati a spicchi dietro, tosaerba schierati verso la camera, mondo fermo.
+function stageCover() {
+  night = true;
+  applyTheme();
+  const f = world.field;
+  const o = f.owner;
+  const ids = world.mowers.map((m) => m.id);
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const k = j * N + i;
+      if (o[k] === 255) continue;
+      const x = ORIGIN + (i + 0.5) * CELL;
+      const z = ORIGIN + (j + 0.5) * CELL;
+      const a = (Math.atan2(z + 2, x) + Math.PI) / (Math.PI * 2); // spicchi centrati un po' dietro
+      o[k] = ids[Math.floor(a * ids.length + 0.5) % ids.length];
+    }
+  f.version++;
+  bake(f, true);
+  retarget(f, true);
+  lastVersion = f.version;
+  // schieramento a V verso la camera (+z)
+  const spots: [number, number][] = [
+    [0, 1.6], [-2.1, 0.4], [2.1, 0.4], [0, -2.4], [-4.0, -0.9], [4.0, -0.9], [-2.3, -2.6], [2.3, -2.6], [-5.8, -2.4], [5.8, -2.4], [0, -5],
+  ];
+  world.mowers.forEach((m, i) => {
+    const [x, z] = spots[i];
+    m.x = x;
+    m.z = z;
+    m.a = m.want = Math.PI / 2 + x * 0.05;
+    // scia che arriva da dietro, curva (solo i tre davanti)
+    m.out = i < 3;
+    m.trail = [];
+    if (!m.out) return;
+    for (let t = 9; t >= 0; t--) m.trail.push(x + Math.sin(t * 0.45 + i) * 1.2, z - t * 0.55 - 0.6);
+  });
+  coverMode = true;
+}
 requestAnimationFrame(frame);
 
 // per i test headless
