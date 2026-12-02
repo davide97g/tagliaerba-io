@@ -1,5 +1,5 @@
 {
-  "project": "davide97g/prato-matto",
+  "project": "davide97g/tagliaerba-io",
   "channel": "html5",
   "build": "bun run build",
   "dist": "dist"

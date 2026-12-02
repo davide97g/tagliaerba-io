@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <title>Prato Matto</title>
+    <title>tagliaerba.io</title>
     <meta name="description" content="Tosaerba contro tosaerba: esci dal tuo prato, chiudi il giro e il giardino è tuo. Ma se ti tagliano la scia, sei fuori." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -140,9 +140,10 @@
       }
       .screen > * { pointer-events: auto; }
       .logo { margin: clamp(8px, 4vh, 40px) 0 0; line-height: 0.9; font-weight: 400; }
-      .logo .a { display: block; font-size: clamp(54px, 13vmin, 104px); color: var(--sun); }
-      .logo .b { display: block; font-size: clamp(54px, 13vmin, 104px); }
-      .tag { margin: 10px 0 0; font-weight: 900; font-size: clamp(13px, 2.2vmin, 16px); background: var(--paper); border: 3px solid var(--ink); border-radius: 999px; padding: 4px 14px; }
+      .logo { white-space: nowrap; font-size: clamp(44px, 11.5vmin, 100px); transform: rotate(-4deg); }
+      .logo .a { color: var(--sun); }
+      .logo .b { color: #7fe8ff; }
+      .tag { margin: 20px 0 0; font-weight: 900; font-size: clamp(13px, 2.2vmin, 16px); background: var(--paper); border: 3px solid var(--ink); border-radius: 999px; padding: 4px 14px; }
       .spacer { flex: 1; pointer-events: none; }
       .picker { display: flex; align-items: center; gap: 12px; }
       .picker button { width: 48px; height: 48px; font-size: 22px; padding: 0; }
@@ -218,7 +219,7 @@
 
       @media (max-height: 520px) {
         .logo { margin-top: 0; }
-        .logo .a, .logo .b { font-size: 44px; }
+        .logo { font-size: 40px; }
         .tag { display: none; }
         #final { font-size: 44px; }
       }
@@ -242,7 +243,7 @@
     <ol id="feed"></ol>
 
     <div id="title" class="screen">
-      <h1 class="logo outline"><span class="a">PRATO</span><span class="b">MATTO</span></h1>
+      <h1 class="logo outline"><span class="a">tagliaerba</span><span class="b">.io</span></h1>
       <p class="tag">Tosa il giardino. Taglia la strada agli altri.</p>
       <div class="spacer"></div>
       <div class="picker">

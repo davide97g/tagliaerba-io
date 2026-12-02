@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "prato-matto",
+      "name": "tagliaerba-io",
       "dependencies": {
         "three": "0.170.0",
       },

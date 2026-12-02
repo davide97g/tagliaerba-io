@@ -1,4 +1,4 @@
-# Prato Matto
+# tagliaerba.io
 
 Gioco della serie "Videogiochi della mia infanzia", genere conquista territorio. Robot tosaerba giocattolo in un
 giardino rotondo: esci dal tuo prato lasciando una scia di erba tagliata, rientra e tutto quello che hai chiuso
@@ -11,7 +11,7 @@ loro. Contro 10 tosaerba bot che si fanno più coraggiosi col tempo. Vinci al 95
   lisci (voto bilineare); erba alta instanced che si abbassa dove il prato ha un padrone.
 - `src/models.ts`: tosaerba in vinile, siepe, alberi, casa, fatti di primitive.
 - `src/audio.ts`: motorino, effetti e musichetta fischiettata generati con Web Audio.
-- `src/scores.ts`: classifica condivisa della serie (GAME = prato-matto), punteggio = picco di prato × 100.
+- `src/scores.ts`: classifica condivisa della serie (GAME = tagliaerba-io), punteggio = picco di prato × 100.
 
 ```sh
 bun run build   # dist/

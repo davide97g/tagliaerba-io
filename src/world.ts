@@ -1,4 +1,4 @@
-// Logica di Prato Matto, senza Three.js: gira uguale nel browser e in `bun run sim`.
+// Logica di tagliaerba.io, senza Three.js: gira uguale nel browser e in `bun run sim`.
 // Il giardino è una griglia di celle (CELL m). Ogni tosaerba possiede delle celle; fuori dal suo prato lascia
 // una scia. Quando rientra, la scia diventa sua e tutto quello che ha chiuso dentro pure (riempimento dall'esterno).
 

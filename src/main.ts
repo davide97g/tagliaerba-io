@@ -16,6 +16,7 @@ const kindOf: number[] = []; // id del tosaerba -> indice in KINDS
 const kindFor = (m: Mower) => KINDS[kindOf[m.id] ?? 0];
 const WIN = 0.95;
 const COVER = qs.has("cover"); // scena ferma per copertina e locandine
+const FREEZE = qs.has("freeze"); // mondo fermo dopo ?t= (screenshot ripetibili)
 
 // ---------- renderer ----------
 const canvas = $<HTMLCanvasElement>("game");
@@ -1498,7 +1499,7 @@ function frame(now: number) {
     steer(dt);
     const n = Math.max(1, Math.ceil(dt / STEP - 1e-6));
     for (let k = 0; k < n; k++) {
-      if (!coverMode) world.step(dt / n);
+      if (!coverMode && !FREEZE) world.step(dt / n);
       for (const e of world.events) handle(e);
       world.events.length = 0;
       if (state === "title" && follow && !follow.alive) follow = world.mowers.find((m) => m.alive) ?? follow;
