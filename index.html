@@ -218,6 +218,11 @@
       .padbar p { position: absolute; left: 14px; right: 14px; top: 6px; margin: 0; text-align: center; color: rgba(255, 250, 240, 0.75); font-weight: 900; font-size: 11px; pointer-events: none; }
 
 
+      #secret { position: fixed; left: 50%; top: 56%; translate: -50% 0; z-index: 7; pointer-events: none; text-align: center; width: min(420px, 90vw); background: linear-gradient(180deg, #fff6c8, #ffd96a); border-color: #6a4a00; box-shadow: 0 5px 0 #6a4a00, 0 0 40px rgba(255, 210, 58, 0.8); }
+      #secret-title { font-size: clamp(24px, 5vmin, 34px); color: #ffd23a; }
+      #secret p { margin: 6px 0 0; font-weight: 900; font-size: 15px; }
+      #secret.go { animation: popin 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both, fadeout 0.6s 4.4s forwards; }
+      @keyframes fadeout { to { opacity: 0; translate: -50% -20px; } }
       /* animazioni carine dell'interfaccia */
       .logo { animation: floaty 3.2s ease-in-out infinite; }
       .logo .a, .logo .b { display: inline-block; }
@@ -266,6 +271,7 @@
       </div>
     </div>
     <div id="toast" class="outline"></div>
+    <div id="secret" class="panel" hidden><div id="secret-title" class="outline"></div><p id="secret-text"></p></div>
     <div id="hypes"></div>
     <ol id="feed"></ol>
 

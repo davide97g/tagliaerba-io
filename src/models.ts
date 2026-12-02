@@ -87,6 +87,32 @@ export function makeMower(kind: string): MowerModel {
   const add = (...o: THREE.Object3D[]) => body.add(...o);
 
   switch (kind) {
+    case "nano": {
+      // il nanetto d'oro del giardino, seduto su un pianale tutto d'oro
+      const gold = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.35, roughness: 0.25, emissive: 0x8a5a00, emissiveIntensity: 0.55 });
+      const G = <T extends THREE.Mesh>(m: T) => ((m.material = gold), m);
+      add(at(G(rb(1.0, 0.24, 0.8, 0.1, 0xffc93a)), 0, 0.42, 0));
+      const gn = new THREE.Group();
+      gn.position.set(-0.08, 0.54, 0);
+      add(gn);
+      gn.add(at(G(cyl(0.14, 0.34, 0.56, 0xffc93a)), 0, 0.28, 0));
+      gn.add(at(sph(0.2, 0xf4c9a0, 0.4), 0, 0.72, 0));
+      gn.add(at(sph(0.07, 0xf29a88, 0.4, 10), 0.2, 0.69, 0));
+      const beard = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.38, 12), mat(0xfffaf0, 0.9));
+      beard.rotation.z = Math.PI;
+      gn.add(at(beard, 0.1, 0.5, 0));
+      eyes(gn, 0.15, 0.78, 0.08, 0.07);
+      const hat = at(G(new THREE.Mesh(new THREE.ConeGeometry(0.23, 0.62, 14), gold)), 0, 1.08, 0);
+      hat.castShadow = true;
+      gn.add(hat);
+      const pom = at(sph(0.06, 0xffffff, 0.3, 10), 0, 0.33, 0);
+      hat.add(pom);
+      wheels = wheelSet(root, four(0.36, 0.42, 0.2), 0x2b2b33, 0xffc93a);
+      anim = (t) => {
+        hat.rotation.z = Math.sin(t * 6) * 0.14;
+      };
+      break;
+    }
     case "trattore": {
       add(at(rb(0.85, 0.42, 0.62, 0.14, 0xf28a1e), 0.28, 0.55, 0)); // cofano
       add(at(rb(0.5, 0.2, 0.8, 0.08, 0xf28a1e), -0.35, 0.5, 0)); // pedana

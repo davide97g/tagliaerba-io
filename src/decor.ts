@@ -134,7 +134,7 @@ function iconTex(kind: Icon): THREE.Texture {
 }
 
 // ---------- modellini fuori dal giardino ----------
-function gnome(seed: number) {
+export function gnome(seed: number, gold?: THREE.MeshStandardMaterial) {
   const g = new THREE.Group();
   const shirt = [0x3e7cc9, 0x4fa83c, 0xf28a1e][seed % 3];
   const body = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.8, 10), mat(shirt));
@@ -160,6 +160,7 @@ function gnome(seed: number) {
   head.add(face, nose, beard, hat);
   g.add(body, belt, head);
   g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  if (gold) for (const m of [body, hat, belt]) m.material = gold;
   return { g, head };
 }
 function mushroom(seed: number) {

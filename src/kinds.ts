@@ -9,6 +9,7 @@ export type Kind = {
   trailFx: "plain" | "rainbow" | "ember" | "disco" | "ice";
   bits: number[]; // colori degli sfalci
   pattern: number;
+  secret?: boolean; // si sblocca trovando il nanetto d'oro
 };
 
 export const KINDS: Kind[] = [
@@ -24,4 +25,5 @@ export const KINDS: Kind[] = [
   { key: "zen", name: "Monaco Zen", desc: "Sabbia rastrellata", color: 0xe0c08c, trail: 0xf3dfb6, trailFx: "plain", bits: [0xe0c08c, 0xc9a66b], pattern: 9 },
   { key: "disco", name: "Discoteca", desc: "Pista che balla a tempo", color: 0x3c4fd8, trail: 0xffffff, trailFx: "disco", bits: [0xff5fd2, 0x5ff2ff, 0xffe95f], pattern: 10 },
   { key: "lumaca", name: "Lumaca", desc: "Spirali di bava glitter", color: 0xb48ee8, trail: 0xe6d6ff, trailFx: "plain", bits: [0xe6d6ff, 0xffffff], pattern: 11 },
+  { key: "nano", name: "Nanetto d'Oro", desc: "Prato d'oro che luccica · segreto!", color: 0xf2b81e, trail: 0xfff0a0, trailFx: "plain", bits: [0xffd23a, 0xfff0a0, 0xffffff], pattern: 12, secret: true },
 ];

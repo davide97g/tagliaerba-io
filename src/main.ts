@@ -8,7 +8,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import * as scores from "./scores";
-import { Decor } from "./decor";
+import { Decor, gnome } from "./decor";
 
 const qs = new URLSearchParams(location.search);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -286,6 +286,12 @@ vec3 colOf(float id, vec2 p, inout vec3 glow) {
     float edge = step(0.06, f.x) * step(0.06, f.y);
     glow += tile * on * edge * (1.0 - fract(bt) * 0.7) * 0.9;
     return mix(c * 0.45, tile, on * edge * 0.8);
+  } else if (k == 12) { // oro del nanetto
+    vec3 v = voro(p * 0.9);
+    float rim = 1.0 - smoothstep(0.0, 0.08, v.y);
+    float sweep = smoothstep(0.92, 1.0, sin((p.x - p.y) * 0.12 - uTime * 1.4));
+    glow += vec3(1.0, 0.85, 0.4) * (twinkle(p * 3.0, 0.08, 7.0) * 1.5 + sweep * 0.3);
+    return c * (0.78 + 0.32 * v.z) * (1.0 - rim * 0.3) + vec3(1.0, 0.9, 0.5) * sweep * 0.3;
   } else if (k == 11) { // spirali di lumaca
     vec2 cell = floor(p / 6.0);
     vec2 q = p - (cell * 6.0 + 3.0);
@@ -923,6 +929,7 @@ try {
   /* niente */
 }
 if (qs.has("kind")) skin = Math.max(0, Math.min(KINDS.length - 1, Number(qs.get("kind"))));
+if (KINDS[skin].secret && !nanoUnlocked()) skin = 0;
 let best = 0;
 try {
   best = Number(localStorage.getItem("pm-best") || 0);
@@ -944,7 +951,7 @@ function newWorld(withPlayer: boolean) {
   decor.reset((seed % 997) + 1);
   me = null;
   const names = shuffle(BOT_NAMES.slice());
-  const others = COVER ? [7, 6, 10, 5, 3, 2, 8, 4, 0, 1, 11] : shuffle(KINDS.map((_, i) => i).filter((i) => !withPlayer || i !== skin));
+  const others = COVER ? [7, 6, 10, 5, 3, 2, 8, 4, 0, 1, 11] : shuffle(KINDS.map((_, i) => i).filter((i) => !KINDS[i].secret && (!withPlayer || i !== skin)));
   kindOf.length = 0;
   if (withPlayer) {
     me = world.add(nickLabel(), KINDS[skin].color, true, qs.has("bot"));
@@ -980,6 +987,7 @@ function newWorld(withPlayer: boolean) {
   }
   camTarget.set(follow.x, 0, follow.z);
   placeCamera(100);
+  placeEgg();
 }
 
 function play() {
@@ -1523,7 +1531,8 @@ function refreshSkin() {
   }
 }
 function changeSkin(d: number) {
-  skin = (skin + d + KINDS.length) % KINDS.length;
+  do skin = (skin + d + KINDS.length) % KINDS.length;
+  while (KINDS[skin].secret && !nanoUnlocked());
   try {
     localStorage.setItem("pm-skin", String(skin));
   } catch {
@@ -1550,6 +1559,93 @@ $("nick").addEventListener("submit", (e) => {
 });
 $("retry").addEventListener("click", play);
 $("menu").addEventListener("click", toTitle);
+
+// ---------- easter egg: il nanetto d'oro ----------
+// Un nanetto d'oro nascosto nel prato, in un posto diverso a ogni partita. Chi ci passa sopra sblocca il
+// tosaerba segreto (KINDS con secret). ?nano lo mette davanti al giocatore, ?unlock lo dà già sbloccato.
+function nanoUnlocked() {
+  if (qs.has("unlock")) return true;
+  try {
+    return localStorage.getItem("tg-nano") === "1";
+  } catch {
+    return false;
+  }
+}
+const goldMat = new THREE.MeshStandardMaterial({ color: 0xffc93a, metalness: 0.35, roughness: 0.25, emissive: 0x8a5a00, emissiveIntensity: 0.7 });
+const egg = gnome(7, goldMat);
+egg.g.scale.setScalar(0.85);
+egg.g.visible = false;
+scene.add(egg.g);
+let eggOn = false;
+let eggGlint = 0;
+let secretTimer = 0;
+function placeEgg() {
+  eggOn = !!me && !COVER;
+  egg.g.visible = eggOn;
+  if (!me || !eggOn) return;
+  if (qs.has("nano")) {
+    const x = me.x + Math.cos(me.a) * 14;
+    const z = me.z + Math.sin(me.a) * 14;
+    const k = Math.min(1, (R - 4) / Math.hypot(x, z));
+    egg.g.position.set(x * k, 0, z * k);
+    return;
+  }
+  for (let i = 0; i < 80; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 12 + Math.random() * (R - 18);
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    if (Math.hypot(x - me.x, z - me.z) > 18 && world.field.at(x, z) === 0) {
+      egg.g.position.set(x, 0, z);
+      return;
+    }
+  }
+  eggOn = egg.g.visible = false;
+}
+function stepEgg(dt: number) {
+  if (!eggOn) return;
+  egg.g.rotation.y += dt * 0.9;
+  egg.head.rotation.y = Math.sin(clock * 1.7) * 0.6;
+  const { x, z } = egg.g.position;
+  eggGlint -= dt;
+  if (eggGlint <= 0) {
+    eggGlint = 1.3;
+    for (let i = 0; i < 4; i++) spark(x, 1.7, z, Math.cos(i * 1.57) * 1.2, 1.6, Math.sin(i * 1.57) * 1.2, 0xfff0a0, 0.55, 1.8, 0, 2.6);
+  }
+  if (state === "play" && me && me.alive && Math.hypot(me.x - x, me.z - z) < 1.2) findEgg(x, z);
+}
+function findEgg(x: number, z: number) {
+  eggOn = egg.g.visible = false;
+  const already = nanoUnlocked() && !qs.has("unlock");
+  try {
+    localStorage.setItem("tg-nano", "1");
+  } catch {
+    /* niente */
+  }
+  confetti(x, z, 140, [0xffd23a, 0xfff0a0, 0xffffff, 0xffb52e], 9);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    decor.icon("star", x, 1.6, z, 1.1, 1.8, Math.cos(a) * 3, 2.5, Math.sin(a) * 3);
+  }
+  for (let i = 0; i < 10; i++) decor.puff(x + Math.cos(i) * 0.9, 0.3, z + Math.sin(i) * 0.9, 0.6, 0xfff0a0, 1.4, 0.8);
+  slowUntil = performance.now() + 1100;
+  shake = Math.max(shake, 0.5);
+  fovKick = Math.max(fovKick, 8);
+  sfx.horn();
+  sfx.record();
+  hype("NANETTO D'ORO!", "tier", 3);
+  $("secret-title").textContent = already ? "Di nuovo il nanetto d'oro!" : "Hai trovato il nanetto d'oro!";
+  $("secret-text").innerHTML = already
+    ? "Il <b>Nanetto d'Oro</b> ce l'hai già: sceglilo dal menu."
+    : "Sbloccato il tosaerba segreto: <b>Nanetto d'Oro</b>. Lo trovi nel menu.";
+  const el = $("secret");
+  el.hidden = false;
+  el.classList.remove("go");
+  void el.offsetWidth;
+  el.classList.add("go");
+  window.clearTimeout(secretTimer);
+  secretTimer = window.setTimeout(() => (el.hidden = true), 5000);
+}
 
 // ---------- loop ----------
 const STEP = 1 / 60;
@@ -1589,6 +1685,7 @@ function frame(now: number) {
     crown.rotation.y = clock * 2;
   }
   animateTufts(dt);
+  stepEgg(state === "pause" ? 0 : dt);
   decor.update(state === "pause" ? 0 : dt, clock, world.mowers, world.field, night, camTarget.x, camTarget.z);
   updateViews(state === "pause" ? 0 : dt, clock);
   stepParts(state === "pause" ? 0 : dt);
