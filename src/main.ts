@@ -1358,7 +1358,7 @@ const knob = $("knob");
 if (hasPad) {
   document.body.classList.add("has-pad");
   padbar.hidden = false;
-  $("how").textContent = "Trascina sotto per sterzare · Esci, fai il giro, rientra";
+  $("how").textContent = "Trascina il joystick per sterzare · Esci, fai il giro, rientra";
   $("retry-hint").hidden = true;
 }
 function padMove(e: PointerEvent) {

@@ -31,7 +31,15 @@
         color: var(--ink);
       }
       body.has-pad { --pad-h: calc(clamp(118px, 20vh, 160px) + env(safe-area-inset-bottom)); }
-      canvas { display: block; position: fixed; left: 0; top: 0; width: 100%; height: calc(100% - var(--pad-h)); }
+      /* telefono in orizzontale: il joystick va in una colonna a destra, il prato resta alto */
+      :root { --pad-w: 0px; }
+      @media (orientation: landscape) and (max-height: 540px) {
+        body.has-pad { --pad-h: 0px; --pad-w: calc(clamp(150px, 24vw, 210px) + env(safe-area-inset-right)); }
+        body.has-pad .padbar { left: auto; top: 0; width: var(--pad-w); height: 100%; border-top: 0; border-left: 4px solid var(--ink); padding: 12px max(12px, env(safe-area-inset-right)) 12px 12px; }
+        body.has-pad #stick { height: auto; width: 100%; max-height: none; max-width: 150px; }
+        body.has-pad #hud, body.has-pad .screen, body.has-pad #hypes { right: var(--pad-w); }
+      }
+      canvas { display: block; position: fixed; left: 0; top: 0; width: calc(100% - var(--pad-w)); height: calc(100% - var(--pad-h)); }
       [hidden] { display: none !important; }
       .outline {
         font-family: "Lilita One", system-ui, sans-serif;
@@ -60,7 +68,7 @@
       #live li i { width: 12px; height: 12px; border-radius: 4px; box-shadow: 0 0 0 2px var(--ink); }
       #live li.me { color: #b5461f; }
       #live li em { font-style: normal; }
-      @media (max-width: 480px) { #live { font-size: 11px; min-width: 120px; } #live li:nth-child(n + 4):not(.me) { display: none; } }
+      @media (max-width: 480px), (max-height: 540px) { #live { font-size: 11px; min-width: 120px; } #live li:nth-child(n + 4):not(.me) { display: none; } }
       #toast { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); font-size: clamp(30px, 7vmin, 52px); pointer-events: none; opacity: 0; }
       #toast.go { animation: toast 1s ease-out; }
       .gain { position: fixed; transform: translate(-50%, -50%); font-size: clamp(22px, 4.5vmin, 34px); color: #fffaf0; pointer-events: none; animation: gain 1.25s cubic-bezier(0.2, 0.8, 0.3, 1) forwards; z-index: 5; }

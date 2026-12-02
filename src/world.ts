@@ -225,12 +225,12 @@ export function segDist2(px: number, pz: number, ax: number, az: number, bx: num
 }
 
 // Distanza² minima del punto dalla scia di m (segmenti da `from` in poi, testa compresa se `head`).
-function trailDist2(m: Mower, px: number, pz: number, skipTail: number, head: boolean) {
+function trailDist2(m: Mower, px: number, pz: number, skipTail: number, head: boolean, skipStart = 0) {
   const t = m.trail;
   const n = t.length / 2;
   let best = Infinity;
   const last = n - 1 - skipTail;
-  for (let s = 0; s < last; s++) {
+  for (let s = skipStart; s < last; s++) {
     const d = segDist2(px, pz, t[s * 2], t[s * 2 + 1], t[s * 2 + 2], t[s * 2 + 3]);
     if (d < best) best = d;
   }
@@ -391,7 +391,8 @@ export class World {
     const dead: [Mower, number, Cause][] = [];
     for (const m of alive) {
       if (m.x * m.x + m.z * m.z > (R - 0.45) ** 2) dead.push([m, 0, "wall"]);
-      if (m.out && m.trail.length >= 8 && trailDist2(m, m.x, m.z, 3, false) < HIT * HIT) dead.push([m, m.id, "self"]);
+      if (m.out && m.trail.length >= 8 && trailDist2(m, m.x, m.z, 3, false, 2) < HIT * HIT) dead.push([m, m.id, "self"]);
+      // (i primi 2 segmenti stanno sul bordo del prato: rientrando vicino a dove sei uscito non ti uccidono)
     }
     for (const v of alive) {
       if (!v.out) continue;
