@@ -31,7 +31,7 @@ ab screenshot "$OUT/01-titolo.png"
 ab open "http://localhost:5353/?seed=5&bot&god&play&t=40&day&kind=7"
 sleep 2.5
 ab screenshot "$OUT/02-drago.png"
-ab open "http://localhost:5353/?seed=8&bot&god&play&t=60&day&kind=10"
+ab open "http://localhost:5353/?seed=8&bot&god&play&t=60&night&kind=10"
 sleep 2.5
 ab screenshot "$OUT/03-notte-disco.png"
 ab open "http://localhost:5353/?seed=12&bot&god&play&t=50&day&kind=6"
