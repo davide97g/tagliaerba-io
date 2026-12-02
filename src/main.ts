@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { World, Field, Mower, Ev, Cause, R, N, CELL, OUT, ORIGIN, TRAIL_W, SPEED, BOT_NAMES, COLORS } from "./world";
+import { World, Field, Mower, Ev, Cause, R, N, CELL, ORIGIN, TRAIL_W, SPEED, BOT_NAMES } from "./world";
+import { KINDS } from "./kinds";
 import { makeMower, MowerModel, tuftGeometry, hedge, tree, flowerBed, house } from "./models";
 import { initAudio, toggleMute, isMuted, sfx, engineOn, engineSet, engineOff } from "./audio";
 import * as scores from "./scores";
@@ -7,7 +8,8 @@ import * as scores from "./scores";
 const qs = new URLSearchParams(location.search);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const SKINS = ["Pomodoro", "Mandarino", "Limone", "Cielo", "Mirtillo", "Viola", "Fragola", "Acqua", "Panna", "Nocciola", "Notte", "Lilla"];
+const kindOf: number[] = []; // id del tosaerba -> indice in KINDS
+const kindFor = (m: Mower) => KINDS[kindOf[m.id] ?? 0];
 const WIN = 0.95;
 
 // ---------- renderer ----------
@@ -86,9 +88,14 @@ idTex.magFilter = THREE.NearestFilter;
 idTex.minFilter = THREE.NearestFilter;
 idTex.unpackAlignment = 1;
 const palette = Array.from({ length: 16 }, () => new THREE.Color(0xcccccc));
+const caps = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)); // onde di conquista: x, z, t0, id
+let capNext = 0;
 const groundUniforms = {
   idTex: { value: idTex },
   pal: { value: palette },
+  kind: { value: new Array(16).fill(0) as number[] },
+  uTime: { value: 0 },
+  caps: { value: caps },
   grassA: { value: new THREE.Color(0x4f8f30) },
   grassB: { value: new THREE.Color(0x6aa83f) },
   outerCol: { value: new THREE.Color(0x5c9a40) },
@@ -109,15 +116,119 @@ uniform vec3 pal[16];
 uniform vec3 grassA, grassB, outerCol;
 float idAt(vec2 c) { return floor(texture2D(idTex, (c + 0.5) / ${N}.0).r * 255.0 + 0.5); }
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec3 colOf(float id, vec2 xz) {
+uniform float kind[16];
+uniform float uTime;
+uniform vec4 caps[6];
+vec2 h22(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+// Voronoi: distanza dal centro, distanza dal bordo, hash della cella
+vec3 voro(vec2 x) {
+  vec2 n = floor(x), f = fract(x), mg = vec2(0.0), mr = vec2(0.0);
+  float md = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 r = g + h22(n + g) - f;
+    float d = dot(r, r);
+    if (d < md) { md = d; mr = r; mg = g; }
+  }
+  float me = 8.0;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+    vec2 g = mg + vec2(float(i), float(j));
+    vec2 r = g + h22(n + g) - f;
+    if (dot(mr - r, mr - r) > 1e-5) me = min(me, dot(0.5 * (mr + r), normalize(r - mr)));
+  }
+  return vec3(sqrt(md), me, h21(n + mg));
+}
+vec3 hsv(float h, float s, float v) { vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return pow(v * mix(vec3(1.0), k, s), vec3(2.2)); }
+float twinkle(vec2 p, float dens, float speed) {
+  vec2 c = floor(p);
+  float h = h21(c);
+  return step(1.0 - dens, h) * max(0.0, sin(uTime * speed + h * 60.0)) * (1.0 - smoothstep(0.05, 0.3, length(fract(p) - 0.5)));
+}
+vec3 colOf(float id, vec2 p, inout vec3 glow) {
   if (id > 250.0) return outerCol;
   if (id < 0.5) {
-    float n = sin(xz.x * 1.7 + sin(xz.y * 0.9) * 2.0) * cos(xz.y * 1.3 - xz.x * 0.4) * 0.5 + 0.5;
-    float f = h21(floor(xz * 9.0));
+    float n = sin(p.x * 1.7 + sin(p.y * 0.9) * 2.0) * cos(p.y * 1.3 - p.x * 0.4) * 0.5 + 0.5;
+    float f = h21(floor(p * 9.0));
     return mix(grassA, grassB, n * 0.75 + f * 0.25);
   }
   vec3 c = pal[int(id)];
-  return c * (mod(floor((xz.x + xz.y) / 2.4), 2.0) > 0.5 ? 1.0 : 0.86);
+  int k = int(kind[int(id)] + 0.5);
+  if (k == 1) { // scacchi
+    return c * (mod(floor(p.x / 1.8) + floor(p.y / 1.8), 2.0) > 0.5 ? 1.0 : 0.74);
+  } else if (k == 2) { // nido d'ape
+    vec2 r = vec2(1.0, 1.7320508);
+    vec2 hp = p * 1.1;
+    vec2 a = mod(hp, r) - r * 0.5;
+    vec2 b = mod(hp - r * 0.5, r) - r * 0.5;
+    vec2 g = dot(a, a) < dot(b, b) ? a : b;
+    vec2 ag = abs(g);
+    float hd = max(dot(ag, normalize(vec2(1.0, 1.7320508))), ag.x);
+    float edge = smoothstep(0.4, 0.46, hd);
+    vec3 honey = c * (1.15 - hd * 0.9);
+    glow += c * 0.12 * (1.0 - hd * 2.0);
+    return mix(honey, c * vec3(0.45, 0.28, 0.08), edge);
+  } else if (k == 3) { // mare
+    float w = sin(p.x * 1.1 + uTime * 1.6) + sin(p.y * 1.4 - uTime * 1.2) + sin((p.x + p.y) * 0.7 + uTime * 0.9);
+    vec3 v = voro(p * 0.8 + vec2(uTime * 0.25, uTime * 0.17));
+    float line = 1.0 - smoothstep(0.0, 0.07, v.y);
+    glow += vec3(0.15, 0.3, 0.4) * line;
+    return c * (0.82 + 0.07 * w) + vec3(0.35, 0.6, 0.8) * line * 0.4;
+  } else if (k == 4) { // ghiaccio
+    vec3 v = voro(p * 0.55);
+    float crack = 1.0 - smoothstep(0.0, 0.045, v.y);
+    glow += vec3(1.0) * twinkle(p * 4.0, 0.05, 5.0) * 1.2;
+    return mix(c * (0.82 + 0.22 * v.z), vec3(1.0), crack * 0.85);
+  } else if (k == 5) { // cerchi nel grano
+    vec2 cell = floor(p / 8.0);
+    vec2 cc = cell * 8.0 + 4.0 + (h22(cell) - 0.5) * 2.5;
+    float d = length(p - cc);
+    float ring = step(0.5, fract(d * 0.5 - 0.25));
+    vec3 wheat = mix(c, vec3(0.75, 0.55, 0.2), 0.35);
+    vec3 col = mix(c * 0.75, wheat * 1.25, ring) * (0.95 + 0.05 * sin(p.x * 9.0));
+    if (d < 0.9) col = wheat * 1.35;
+    return col;
+  } else if (k == 6) { // arcobaleno
+    vec3 rb = hsv(fract((p.x + p.y) * 0.035 + uTime * 0.06), 0.6, 0.98);
+    float st = twinkle(p * 2.0, 0.08, 4.0);
+    glow += vec3(1.0, 0.95, 0.8) * st * 1.4;
+    return mix(rb, c, 0.15);
+  } else if (k == 7) { // lava
+    vec3 v = voro(p * 0.45);
+    float crack = 1.0 - smoothstep(0.0, 0.14, v.y);
+    float pulse = 0.55 + 0.45 * sin(uTime * 2.5 + v.z * 6.28);
+    vec3 hot = mix(vec3(1.0, 0.18, 0.01), vec3(1.0, 0.7, 0.08), clamp(1.0 - v.y * 7.0, 0.0, 1.0));
+    glow += hot * crack * pulse * 1.3;
+    return mix(c * (0.6 + 0.5 * v.z), hot, crack);
+  } else if (k == 8) { // mucca
+    vec3 v = voro(p * 0.42);
+    float spot = (1.0 - smoothstep(0.3, 0.36, v.x + sin(p.x * 3.0 + p.y * 2.0) * 0.04)) * step(0.5, v.z);
+    return mix(c, vec3(0.015), spot);
+  } else if (k == 9) { // sabbia zen
+    vec2 cell = floor(p / 9.0);
+    vec2 cc = cell * 9.0 + 4.5 + (h22(cell) - 0.5) * 3.0;
+    float d = length(p - cc);
+    float g = d < 3.2 ? sin(d * 10.0) : sin((p.x * 0.7 + p.y * 0.3 + sin(p.y * 0.35) * 1.2) * 10.0);
+    vec3 col = c * (0.88 + 0.12 * g);
+    if (d < 0.75) col = vec3(0.32, 0.3, 0.28) * (0.8 + 0.4 * h21(floor(p * 6.0)));
+    return col;
+  } else if (k == 10) { // discoteca
+    vec2 t = floor(p / 1.4);
+    vec2 f = fract(p / 1.4);
+    float bt = uTime * 118.0 / 60.0;
+    float beat = floor(bt);
+    vec3 tile = hsv(h21(t + beat * 0.37), 0.75, 1.0);
+    float on = step(0.5, h21(t * 1.3 + beat));
+    float edge = step(0.06, f.x) * step(0.06, f.y);
+    glow += tile * on * edge * (1.0 - fract(bt) * 0.7) * 0.9;
+    return mix(c * 0.45, tile, on * edge * 0.8);
+  } else if (k == 11) { // spirali di lumaca
+    vec2 cell = floor(p / 6.0);
+    vec2 q = p - (cell * 6.0 + 3.0);
+    float sp = sin(atan(q.y, q.x) + log(length(q) + 0.3) * 5.0 - uTime * 0.6);
+    glow += vec3(1.0, 0.9, 1.0) * twinkle(p * 3.0, 0.06, 6.0);
+    return c * (0.8 + 0.2 * sp);
+  }
+  return c * (mod(floor((p.x + p.y) / 2.4), 2.0) > 0.5 ? 1.0 : 0.86); // strisce
 }`,
     )
     .replace(
@@ -138,14 +249,28 @@ vec3 colOf(float id, vec2 xz) {
   if (sc > w1) { if (ic != b1) { b2 = b1; w2 = w1; } b1 = ic; w1 = sc; } else if (ic != b1 && sc > w2) { b2 = ic; w2 = sc; }
   if (sd > w1) { if (id4 != b1) { b2 = b1; w2 = w1; } b1 = id4; w1 = sd; } else if (id4 != b1 && sd > w2) { b2 = id4; w2 = sd; }
   if (w2 < 0.0) { b2 = b1; w2 = 0.0; }
-  vec3 c1 = colOf(b1, vXZ);
-  vec3 c2 = colOf(b2, vXZ);
+  vec3 g1 = vec3(0.0), g2 = vec3(0.0);
+  vec3 c1 = colOf(b1, vXZ, g1);
+  vec3 c2 = b2 == b1 ? c1 : colOf(b2, vXZ, g2); // dentro un prato basta un colore
+  if (b2 == b1) g2 = g1;
   // bordo scuro sul lato del padrone, poi antialias tra i due colori
   float m = w1 - w2;
   float aa = fwidth(m) * 1.2 + 1e-4;
   if (b1 > 0.5 && b1 < 250.0) c1 *= mix(0.68, 1.0, smoothstep(0.08, 0.3, m));
   if (b2 > 0.5 && b2 < 250.0) c2 *= 0.68;
-  diffuseColor.rgb *= mix(c2, c1, clamp(0.5 + m / aa, 0.0, 1.0));
+  float mixK = clamp(0.5 + m / aa, 0.0, 1.0);
+  diffuseColor.rgb *= mix(c2, c1, mixK);
+  vec3 glow = mix(g2, g1, mixK);
+  // onda di luce sul prato appena conquistato
+  for (int i = 0; i < 6; i++) {
+    vec4 cp = caps[i];
+    float age = uTime - cp.z;
+    if (age < 0.0 || age > 1.4 || abs(b1 - cp.w) > 0.5) continue;
+    float d = length(vXZ - cp.xy);
+    float ring = exp(-pow((d - age * 15.0) * 0.8, 2.0)) * (1.0 - age / 1.4);
+    glow += (c1 * 1.2 + 0.25) * ring * mixK;
+  }
+  totalEmissiveRadiance += glow;
 }`,
     );
 };
@@ -156,7 +281,10 @@ scene.add(ground);
 
 function setPalette(w: World) {
   // conversione sRGB->lineare applicata due volte: colori più pieni e saturi sul prato
-  for (const m of w.mowers) palette[m.id].setHex(m.color).convertSRGBToLinear().lerp(new THREE.Color(0xffffff), 0.02);
+  for (const m of w.mowers) {
+    palette[m.id].setHex(m.color).convertSRGBToLinear().lerp(new THREE.Color(0xffffff), 0.02);
+    groundUniforms.kind.value[m.id] = kindFor(m).pattern;
+  }
 }
 
 function bake(f: Field, _all = false) {
@@ -309,6 +437,8 @@ type View = {
   model: MowerModel;
   trail: THREE.Mesh;
   tpos: Float32Array;
+  tcol: Float32Array;
+  tc: THREE.Color;
   label: THREE.Sprite;
   pop: number;
   wasAlive: boolean;
@@ -357,24 +487,26 @@ function buildViews(w: World) {
     (v.label.material as THREE.SpriteMaterial).map?.dispose();
   }
   views = w.mowers.map((m) => {
-    const model = makeMower(m.color);
+    const model = makeMower(kindFor(m).key);
     scene.add(model.root);
     const tpos = new Float32Array(MAXP * 2 * 3);
+    const tcol = new Float32Array(MAXP * 2 * 3);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(tpos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("color", new THREE.BufferAttribute(tcol, 3).setUsage(THREE.DynamicDrawUsage));
     g.setIndex(trailIndex);
     g.setDrawRange(0, 0);
-    const tc = new THREE.Color(m.color).convertSRGBToLinear().lerp(new THREE.Color(0xffffff), 0.22);
+    const tc = new THREE.Color(kindFor(m).trail).convertSRGBToLinear().lerp(new THREE.Color(0xffffff), 0.15);
     const trail = new THREE.Mesh(
       g,
-      new THREE.MeshBasicMaterial({ color: tc, side: THREE.DoubleSide, toneMapped: false, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
     );
     trail.frustumCulled = false;
     trail.renderOrder = 2;
     scene.add(trail);
     const label = makeLabel(m.player ? nickLabel() : m.name, m.color, m.player);
     scene.add(label);
-    return { m, model, trail, tpos, label, pop: 0, wasAlive: false, roll: 0 };
+    return { m, model, trail, tpos, tcol, tc, label, pop: 0, wasAlive: false, roll: 0 };
   });
 }
 
@@ -382,7 +514,17 @@ function nickLabel() {
   return scores.player().nick || "TU";
 }
 
-function updateTrail(v: View) {
+const trailCol = new THREE.Color();
+function trailColor(v: View, i: number, t: number): THREE.Color {
+  const fx = kindFor(v.m).trailFx;
+  if (fx === "rainbow") return trailCol.setHSL((i * 0.025 - t * 0.4) % 1 + 1, 0.95, 0.62).convertSRGBToLinear();
+  if (fx === "ember") return trailCol.setRGB(1, 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(i * 1.3 + t * 14)), 0.02);
+  if (fx === "disco") return trailCol.setHSL((Math.floor(i / 3) * 0.17 + Math.floor(t * 118 / 60) * 0.31) % 1, 1, 0.6).convertSRGBToLinear();
+  if (fx === "ice") return trailCol.copy(v.tc).multiplyScalar(0.85 + 0.3 * Math.max(0, Math.sin(i * 2.7 + t * 9)));
+  return trailCol.copy(v.tc);
+}
+
+function updateTrail(v: View, time: number) {
   const t = v.m.trail;
   const g = v.trail.geometry;
   if (!v.m.alive || !v.m.out || t.length < 2) {
@@ -409,8 +551,11 @@ function updateTrail(v: View) {
     P[o + 3] = x + dz * hw;
     P[o + 4] = 0.04;
     P[o + 5] = z - dx * hw;
+    const c = trailColor(v, i, time);
+    for (const q of [o, o + 3]) (v.tcol[q] = c.r), (v.tcol[q + 1] = c.g), (v.tcol[q + 2] = c.b);
   }
   (g.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+  (g.attributes.color as THREE.BufferAttribute).needsUpdate = true;
   g.setDrawRange(0, n * 6);
 }
 
@@ -430,7 +575,7 @@ function updateViews(dt: number, t: number) {
     root.visible = m.alive;
     v.label.visible = m.alive && (state !== "title" || !m.player);
     if (!m.alive) {
-      updateTrail(v);
+      updateTrail(v, t);
       continue;
     }
     v.pop = Math.min(1, v.pop + dt * 3);
@@ -442,14 +587,13 @@ function updateViews(dt: number, t: number) {
     const turn = angDiff(m.a, m.want);
     v.roll += (Math.max(-0.5, Math.min(0.5, turn)) * 0.25 - v.roll) * Math.min(1, dt * 8);
     v.model.body.rotation.x = v.roll;
-    v.model.body.position.y = Math.sin(t * 7 + m.id) * 0.012;
     for (const w of v.model.wheels) w.rotation.z -= (SPEED / 0.22) * dt;
-    v.model.blade.rotation.y += dt * 40;
-    v.model.flag.rotation.y = Math.sin(t * 9 + m.id) * 0.4 + 0.3;
+    v.model.anim(t + m.id, dt, m.out);
     v.label.position.set(m.x, 2.1, m.z);
-    updateTrail(v);
+    updateTrail(v, t);
     if (m.out) mowUnder(m);
     // sfalci quando taglia erba non sua (solo vicino alla camera)
+    const bits = kindFor(m).bits;
     if (world.field.at(m.x, m.z) !== m.id && Math.abs(m.x - camTarget.x) < 30 && Math.abs(m.z - camTarget.z) < 30 && Math.random() < 0.7) {
       const back = m.a + Math.PI + (Math.random() - 0.5) * 1.6;
       emit(
@@ -459,9 +603,15 @@ function updateViews(dt: number, t: number) {
         Math.cos(back) * 2.5 + (Math.random() - 0.5),
         2.5 + Math.random() * 2.5,
         Math.sin(back) * 2.5 + (Math.random() - 0.5),
-        Math.random() < 0.8 ? 0x6fb447 : 0x9fd36a,
+        Math.random() < 0.6 ? 0x6fb447 : bits[Math.floor(Math.random() * bits.length)],
         0.6,
       );
+      if (kindFor(m).key === "drago" && Math.random() < 0.8) {
+        // fiammata dal muso
+        const sp = 3 + Math.random() * 3;
+        const a = m.a + (Math.random() - 0.5) * 0.5;
+        emit(m.x + Math.cos(m.a) * 1.1, 0.95, m.z + Math.sin(m.a) * 1.1, Math.cos(a) * sp, 1 + Math.random() * 2, Math.sin(a) * sp, Math.random() < 0.5 ? 0xff7a1a : 0xffd23a, 0.35);
+      }
     }
   }
 }
@@ -481,10 +631,11 @@ let overAt = 0;
 
 let skin = 0;
 try {
-  skin = Math.max(0, Math.min(SKINS.length - 1, Number(localStorage.getItem("pm-skin") || 0)));
+  skin = Math.max(0, Math.min(KINDS.length - 1, Number(localStorage.getItem("pm-skin") || 0)));
 } catch {
   /* niente */
 }
+if (qs.has("kind")) skin = Math.max(0, Math.min(KINDS.length - 1, Number(qs.get("kind"))));
 let best = 0;
 try {
   best = Number(localStorage.getItem("pm-best") || 0);
@@ -505,10 +656,18 @@ function newWorld(withPlayer: boolean) {
   world = new World(seed);
   me = null;
   const names = shuffle(BOT_NAMES.slice());
-  const cols = shuffle(COLORS.filter((_, i) => !withPlayer || i !== skin));
-  if (withPlayer) me = world.add(nickLabel(), COLORS[skin], true, qs.has("bot"));
+  const others = shuffle(KINDS.map((_, i) => i).filter((i) => !withPlayer || i !== skin));
+  kindOf.length = 0;
+  if (withPlayer) {
+    me = world.add(nickLabel(), KINDS[skin].color, true, qs.has("bot"));
+    kindOf[me.id] = skin;
+  }
   const n = withPlayer ? 10 : 11;
-  for (let i = 0; i < n; i++) world.add(names[i], cols[i % cols.length], false, true);
+  for (let i = 0; i < n; i++) {
+    const k = others[i % others.length];
+    const m = world.add(names[i], KINDS[k].color, false, true);
+    kindOf[m.id] = k;
+  }
   world.events.length = 0;
   setPalette(world);
   buildViews(world);
@@ -572,11 +731,16 @@ function handle(e: Ev) {
   const near = (x: number, z: number) => Math.hypot(x - camTarget.x, z - camTarget.z) < 26;
   if (e.type === "capture") {
     const share = e.gained / world.field.total;
+    if (near(e.x, e.z) && e.gained > 0) {
+      caps[capNext].set(e.x, e.z, clock, e.id);
+      capNext = (capNext + 1) % caps.length;
+    }
     if (near(e.x, e.z)) {
+      const bits = kindFor(m).bits;
       for (let i = 0; i < Math.min(40, 8 + share * 600); i++) {
         const a = Math.random() * Math.PI * 2;
         const sp = 2 + Math.random() * 4;
-        emit(e.x, 0.5, e.z, Math.cos(a) * sp, 4 + Math.random() * 4, Math.sin(a) * sp, Math.random() < 0.5 ? m.color : 0x8fd05a, 1);
+        emit(e.x, 0.5, e.z, Math.cos(a) * sp, 4 + Math.random() * 4, Math.sin(a) * sp, Math.random() < 0.5 ? m.color : bits[i % bits.length], 1);
       }
     }
     if (m === me && state === "play") {
@@ -867,14 +1031,17 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function refreshSkin() {
-  $("skin-name").textContent = SKINS[skin];
-  $("skin-name").style.color = "#" + new THREE.Color(COLORS[skin]).getHexString();
+  const k = KINDS[skin];
+  $("skin-name").textContent = k.name;
+  $("skin-desc").textContent = k.desc;
   // anteprima: il primo bot del menu prende il colore scelto
   const v = views[0];
   if (v && state === "title") {
     scene.remove(v.model.root);
-    v.m.color = COLORS[skin];
-    v.model = makeMower(COLORS[skin]);
+    v.m.color = k.color;
+    kindOf[v.m.id] = skin;
+    v.tc.setHex(k.trail).convertSRGBToLinear().lerp(new THREE.Color(0xffffff), 0.15);
+    v.model = makeMower(k.key);
     scene.add(v.model.root);
     v.pop = 0;
     setPalette(world);
@@ -882,7 +1049,7 @@ function refreshSkin() {
   }
 }
 function changeSkin(d: number) {
-  skin = (skin + d + SKINS.length) % SKINS.length;
+  skin = (skin + d + KINDS.length) % KINDS.length;
   try {
     localStorage.setItem("pm-skin", String(skin));
   } catch {
@@ -938,6 +1105,7 @@ function frame(now: number) {
     bake(world.field);
     retarget(world.field, false);
   }
+  groundUniforms.uTime.value = clock;
   animateTufts(dt);
   updateViews(state === "pause" ? 0 : dt, clock);
   stepParts(state === "pause" ? 0 : dt);

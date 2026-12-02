@@ -100,7 +100,8 @@
       .spacer { flex: 1; pointer-events: none; }
       .picker { display: flex; align-items: center; gap: 12px; }
       .picker button { width: 48px; height: 48px; font-size: 22px; padding: 0; }
-      .picker .name { min-width: 190px; font-size: clamp(22px, 4vmin, 30px); }
+      .picker .name { min-width: 200px; font-size: clamp(22px, 4vmin, 30px); }
+      .picker .desc { font: 900 13px "Nunito", sans-serif; background: rgba(255, 250, 240, 0.85); border-radius: 10px; padding: 2px 8px; margin-top: 2px; }
       .cta { display: grid; gap: 8px; width: min(340px, 92vw); margin-top: 10px; }
       .nick { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
       .nick input {
@@ -197,9 +198,9 @@
       <p class="tag">Tosa il giardino. Taglia la strada agli altri.</p>
       <div class="spacer"></div>
       <div class="picker">
-        <button id="skin-prev" type="button" aria-label="Colore precedente">◀</button>
-        <div id="skin-name" class="name outline">Pomodoro</div>
-        <button id="skin-next" type="button" aria-label="Colore successivo">▶</button>
+        <button id="skin-prev" type="button" aria-label="Tosaerba precedente">◀</button>
+        <div class="name"><div id="skin-name" class="outline">Robottino</div><div id="skin-desc" class="desc">&nbsp;</div></div>
+        <button id="skin-next" type="button" aria-label="Tosaerba successivo">▶</button>
       </div>
       <div class="cta">
         <form id="nick" class="nick" autocomplete="off">
@@ -228,7 +229,7 @@
       </div>
       <div class="row">
         <button id="retry" class="big" type="button">RIPROVA</button>
-        <button id="menu" class="big" type="button">COLORI</button>
+        <button id="menu" class="big" type="button">TOSAERBA</button>
       </div>
       <p class="hint outline" id="retry-hint">Spazio per riprovare</p>
     </div>
