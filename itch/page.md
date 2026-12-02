@@ -1,0 +1,47 @@
+# tagliaerba.io su itch.io
+
+Pagina: https://davide97g.itch.io/tagliaerba-io · build con `../tools/itch-push.sh prato-matto`.
+Ricetta della pagina: `../tools/itch-page-recipe.md` (Genre `Action`, embed 960x720, Mobile friendly).
+
+## Tema
+- BG `#cfe8b0` · BG 2 `#fffaf0` · Text `#1f3a1a` · Link `#d94b3f`
+
+## AI disclosure
+Graphics, Sounds, Text & Dialog, Code. Statement:
+"Codice, modelli 3D, musica ed effetti (generati nel browser) e testi scritti con Claude (Anthropic), guidato e rivisto da me."
+
+## Testi
+
+**Short description**
+> Sei un tosaerba: esci dal tuo prato, fai il giro e prenditi il giardino. Ma occhio alla scia.
+
+**Tags**: arcade, io, casual, 3d, cute, colorful, singleplayer, short, high-score, italian
+
+**Description**
+
+```
+Giorno 3 di "Videogiochi della mia infanzia": per tutto dicembre rifaccio un gioco a cui giocavo da piccolo, uno al giorno, fino a capodanno. Tutti i giochi: https://videogiochi.davideghiotto.it
+
+TAGLIAERBA.IO
+La mia versione di Paper.io. Sei un tosaerba in un giardino rotondo: esci dal tuo prato, fai il giro, rientri, e tutto quello che hai chiuso diventa tuo. Se qualcuno ti passa sulla scia sei fuori, e vale anche al contrario: taglia la scia agli altri e li fai fuori.
+
+I punti sono la percentuale di giardino che hai tagliato. Si vince al 95%.
+
+12 PERSONAGGI
+Robottino, trattorino, ape, squalo, spazzaneve, UFO, unicorno, drago, mucca, monaco zen, discoteca e lumaca. Ognuno lascia il suo prato: lava, ghiaccio, mare, pista da discoteca e altri.
+
+EASTER EGG
+Nel prato è nascosto un nanetto d'oro, in un posto diverso a ogni partita. Trovalo e scopri cosa sblocca.
+
+CLASSIFICA
+Prima di giocare scegli un nick (o lascialo vuoto). La classifica pubblica è anonima, il nick lo vedo solo io.
+
+COMANDI
+Mouse, oppure frecce o A/D per sterzare. M audio, P pausa. Da telefono: i comandi sotto il campo. Il bottone "Notte" cambia l'ora del giardino.
+
+Musica, suoni e modelli 3D generati nel codice.
+
+---
+
+Day 3 of "Videogames of my childhood". My take on Paper.io: you're a lawnmower, leave your lawn, loop around and claim the garden. Don't let anyone cross your trail. Mouse or arrows to steer.
+```
