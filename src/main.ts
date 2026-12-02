@@ -194,9 +194,39 @@ function tuftMatrix(i: number) {
   dummy.updateMatrix();
   tufts.setMatrixAt(i, dummy.matrix);
 }
+// Ciuffi per secchio da 1 m, per trovare quelli sotto la lama. cutBy = chi li ha tagliati con la scia:
+// restano bassi finché quella scia è viva, poi ricrescono (o diventano prato del padrone).
+const cutBy = new Uint8Array(TUFTS);
+const BUCK = Math.ceil(R * 2) + 2;
+const buckets: number[][] = Array.from({ length: BUCK * BUCK }, () => []);
+const bucketOf = (x: number, z: number) => Math.floor(z + R + 1) * BUCK + Math.floor(x + R + 1);
+for (let i = 0; i < TUFTS; i++) buckets[bucketOf(tuftPos[i * 3], tuftPos[i * 3 + 1])].push(i);
+function mowUnder(m: Mower) {
+  const r2 = (TRAIL_W / 2 + 0.25) ** 2;
+  for (let dz = -1; dz <= 1; dz++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const b = buckets[bucketOf(m.x + dx, m.z + dz)];
+      if (!b) continue;
+      for (const i of b) {
+        if (tuftTarget[i] === 0) continue;
+        const ex = tuftPos[i * 3] - m.x;
+        const ez = tuftPos[i * 3 + 1] - m.z;
+        if (ex * ex + ez * ez > r2) continue;
+        tuftTarget[i] = 0;
+        cutBy[i] = m.id;
+        tuftsMoving.add(i);
+      }
+    }
+}
 function retarget(f: Field, instant: boolean) {
+  if (instant) cutBy.fill(0);
   for (let i = 0; i < TUFTS; i++) {
-    const t = f.at(tuftPos[i * 3], tuftPos[i * 3 + 1]) === 0 ? 1 : 0;
+    let t = f.at(tuftPos[i * 3], tuftPos[i * 3 + 1]) === 0 ? 1 : 0;
+    if (cutBy[i]) {
+      const c = world.mowers[cutBy[i] - 1];
+      if (t === 1 && c && c.alive && c.out) t = 0;
+      else cutBy[i] = 0;
+    }
     if (instant) {
       tuftScale[i] = tuftTarget[i] = t;
       tuftMatrix(i);
@@ -412,12 +442,13 @@ function updateViews(dt: number, t: number) {
     const turn = angDiff(m.a, m.want);
     v.roll += (Math.max(-0.5, Math.min(0.5, turn)) * 0.25 - v.roll) * Math.min(1, dt * 8);
     v.model.body.rotation.x = v.roll;
-    v.model.body.position.y = Math.abs(Math.sin(t * 18 + m.id)) * 0.035;
+    v.model.body.position.y = Math.sin(t * 7 + m.id) * 0.012;
     for (const w of v.model.wheels) w.rotation.z -= (SPEED / 0.22) * dt;
     v.model.blade.rotation.y += dt * 40;
     v.model.flag.rotation.y = Math.sin(t * 9 + m.id) * 0.4 + 0.3;
     v.label.position.set(m.x, 2.1, m.z);
     updateTrail(v);
+    if (m.out) mowUnder(m);
     // sfalci quando taglia erba non sua (solo vicino alla camera)
     if (world.field.at(m.x, m.z) !== m.id && Math.abs(m.x - camTarget.x) < 30 && Math.abs(m.z - camTarget.z) < 30 && Math.random() < 0.7) {
       const back = m.a + Math.PI + (Math.random() - 0.5) * 1.6;
@@ -496,7 +527,7 @@ function newWorld(withPlayer: boolean) {
     lastVersion = world.field.version;
   }
   camTarget.set(follow.x, 0, follow.z);
-  placeCamera(1);
+  placeCamera(100);
 }
 
 function play() {
@@ -684,21 +715,28 @@ function li(m: Mower, s: number, rank: number) {
 }
 
 // ---------- camera ----------
-function placeCamera(k: number) {
+// dt = 1 per agganciare subito. In partita la camera segue il giocatore senza ritardo (niente scatti
+// relativi tra lui e lo sfondo); nel menu scivola morbida da un bot all'altro.
+function placeCamera(dt: number) {
   const portrait = camera.aspect < 1;
   let h = state === "title" ? 34 : 17 + Math.sqrt(me ? world.field.share(me.id) : 0) * 16;
   if (portrait) h *= Math.min(1.7, Math.pow(1 / camera.aspect, 0.55));
-  camH += (h - camH) * k;
+  camH += (h - camH) * (1 - Math.exp(-dt * 2));
   const f = follow;
   if (f && f.alive) {
-    camTarget.x += (f.x - camTarget.x) * Math.min(1, k * 4);
-    camTarget.z += (f.z - camTarget.z) * Math.min(1, k * 4);
+    const k = f === me ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 3);
+    camTarget.x += (f.x - camTarget.x) * k;
+    camTarget.z += (f.z - camTarget.z) * k;
   }
   camPos.set(camTarget.x, camH, camTarget.z + camH * 0.62);
   camera.position.copy(camPos);
   camera.lookAt(camTarget.x, 0, camTarget.z + 1.2);
-  sun.position.set(camTarget.x + 14, 30, camTarget.z + 9);
-  sun.target.position.set(camTarget.x, 0, camTarget.z);
+  // ombra agganciata alla griglia dei suoi texel: i bordi non tremolano mentre la camera scorre
+  const tx = 52 / 1024;
+  const sx = Math.round(camTarget.x / tx) * tx;
+  const sz = Math.round(camTarget.z / tx) * tx;
+  sun.position.set(sx + 14, 30, sz + 9);
+  sun.target.position.set(sx, 0, sz);
 }
 
 // ---------- input ----------
@@ -874,7 +912,6 @@ $("menu").addEventListener("click", toTitle);
 
 // ---------- loop ----------
 const STEP = 1 / 60;
-let acc = 0;
 let last = performance.now();
 let clock = 0;
 function frame(now: number) {
@@ -884,10 +921,9 @@ function frame(now: number) {
   clock += dt;
   if (state !== "pause") {
     steer();
-    acc += dt;
-    while (acc >= STEP) {
-      acc -= STEP;
-      world.step(STEP);
+    const n = Math.max(1, Math.ceil(dt / STEP - 1e-6));
+    for (let k = 0; k < n; k++) {
+      world.step(dt / n);
       for (const e of world.events) handle(e);
       world.events.length = 0;
       if (state === "title" && follow && !follow.alive) follow = world.mowers.find((m) => m.alive) ?? follow;
@@ -905,7 +941,7 @@ function frame(now: number) {
   animateTufts(dt);
   updateViews(state === "pause" ? 0 : dt, clock);
   stepParts(state === "pause" ? 0 : dt);
-  placeCamera(Math.min(1, dt * 3));
+  placeCamera(dt);
   updateHud(dt);
   renderer.render(scene, camera);
 }
