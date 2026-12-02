@@ -17,6 +17,7 @@ const kindOf: number[] = []; // id del tosaerba -> indice in KINDS
 const kindFor = (m: Mower) => KINDS[kindOf[m.id] ?? 0];
 const WIN = 0.95;
 const COVER = qs.has("cover"); // scena ferma per copertina e locandine
+const CAM_ZOOM = Number(qs.get("zoom")) || 1; // ?zoom=0.6: camera più vicina (video)
 const FREEZE = qs.has("freeze"); // mondo fermo dopo ?t= (screenshot ripetibili)
 
 // ---------- renderer ----------
@@ -1344,6 +1345,7 @@ function placeCamera(dt: number) {
   // fuori casa la camera si allarga un po' (senso di velocità e di rischio)
   if (me && me.alive && me.out && state === "play") h += Math.min(5, (me.trail.length / 2) * 0.045);
   if (portrait) h *= Math.min(1.7, Math.pow(1 / camera.aspect, 0.55));
+  h *= CAM_ZOOM;
   camH += (h - camH) * (1 - Math.exp(-dt * 2));
   const f = follow;
   if (f && f.alive) {
