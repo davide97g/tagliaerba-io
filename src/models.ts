@@ -49,6 +49,7 @@ function eyes(g: THREE.Object3D, x: number, y: number, dz: number, r = 0.15) {
   }
 }
 
+const chrome = new THREE.MeshStandardMaterial({ color: 0xf2f5fa, metalness: 0.4, roughness: 0.15, emissive: 0x404858, emissiveIntensity: 0.4 });
 function wheelSet(root: THREE.Group, pos: [number, number, number][], tire = 0x2b2b33, hubC = 0xfffaf0): THREE.Mesh[] {
   return pos.map(([x, z, r]) => {
     const g = new THREE.CylinderGeometry(r, r, r * 0.7, 16);
@@ -56,8 +57,14 @@ function wheelSet(root: THREE.Group, pos: [number, number, number][], tire = 0x2
     const w = new THREE.Mesh(g, mat(tire, 0.8));
     w.castShadow = true;
     w.position.set(x, r, z);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.42, r * 0.42, r * 0.75, 10).rotateX(Math.PI / 2), mat(hubC));
+    // cerchione cromato con razze: si vede girare
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, r * 0.74, 14).rotateX(Math.PI / 2), chrome);
     w.add(hub);
+    for (let k = 0; k < 3; k++) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(r * 1.05, r * 0.16, r * 0.78), mat(hubC, 0.3));
+      sp.rotation.z = (k / 3) * Math.PI;
+      w.add(sp);
+    }
     root.add(w);
     return w;
   });
@@ -358,9 +365,9 @@ export function makeMower(kind: string): MowerModel {
       wheels = wheelSet(root, four(0.33, 0.42, 0.18), 0x1c1c24, 0xff5fd2);
       anim = (t) => {
         ball.rotation.y = t * 2.5;
-        const beat = Math.floor(t * (118 / 60) * 2);
+        const beat = Math.floor(t * (140 / 60) * 2);
         leds.forEach((l, i) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = (beat + i) % 3 === 0 ? 3 : 0.4));
-        body.position.y = Math.abs(Math.sin(t * Math.PI * (118 / 60))) * 0.07;
+        body.position.y = Math.abs(Math.sin(t * Math.PI * (140 / 60))) * 0.07;
       };
       break;
     }

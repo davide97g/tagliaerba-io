@@ -83,6 +83,41 @@
       }
       button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
       button:focus-visible { outline: 3px solid #3e7cc9; outline-offset: 2px; }
+      #night { justify-self: center; font-size: 15px; min-height: 38px; padding: 5px 16px; background: #2e3b6b; color: #fffaf0; }
+      #night[aria-pressed="true"] { background: var(--sun); color: var(--ink); }
+      /* scritte tamarre */
+      #hypes { position: fixed; left: 0; right: 0; top: 30%; height: 0; display: grid; justify-items: center; pointer-events: none; z-index: 6; }
+      .hype {
+        grid-area: 1 / 1;
+        font-family: "Lilita One", system-ui, sans-serif;
+        font-size: clamp(40px, 10vmin, 92px);
+        line-height: 1;
+        letter-spacing: 0.02em;
+        background: linear-gradient(180deg, #fff6a8 0%, #ffd23a 40%, #ff5fb0 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        -webkit-text-stroke: 3px #1f1030;
+        filter: drop-shadow(0 6px 0 #1f1030) drop-shadow(0 0 18px rgba(255, 95, 200, 0.7));
+        transform: rotate(-6deg);
+        animation: stamp 1.5s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+        white-space: nowrap;
+        text-align: center;
+      }
+      .hype.lv0 { font-size: clamp(30px, 7vmin, 60px); }
+      .hype.lv2 { background-image: linear-gradient(180deg, #ffffff 0%, #5ff2ff 45%, #8a5bff 100%); }
+      .hype.lv3 { font-size: clamp(46px, 12vmin, 116px); background-image: linear-gradient(90deg, #ff5f7a, #ffa94d, #ffe066, #7fe07a, #7fd8ff, #b48ee8); animation: stamp 1.5s cubic-bezier(0.2, 1.4, 0.4, 1) forwards, wiggle 0.12s linear 6; }
+      .hype-kill { font-size: clamp(30px, 7.5vmin, 70px); background-image: linear-gradient(180deg, #ffffff 0%, #ff8a5f 50%, #e5483b 100%); transform: rotate(4deg); margin-top: 1.1em; }
+      .hype-small { font-size: clamp(22px, 5vmin, 40px); margin-top: -1.6em; animation: rise 1.2s ease-out forwards; transform: none; }
+      @keyframes stamp { 0% { opacity: 0; scale: 3; } 12% { opacity: 1; scale: 0.9; } 20% { scale: 1.05; } 28% { scale: 1; } 80% { opacity: 1; } 100% { opacity: 0; scale: 1.1; translate: 0 -30px; } }
+      @keyframes wiggle { 0%, 100% { translate: 0 0; } 25% { translate: -6px 2px; } 75% { translate: 6px -2px; } }
+      @keyframes rise { 0% { opacity: 0; translate: 0 20px; } 15% { opacity: 1; translate: 0 0; } 80% { opacity: 1; } 100% { opacity: 0; translate: 0 -24px; } }
+      #feed { position: fixed; left: var(--pad); bottom: calc(var(--pad-h) + 12px); margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; pointer-events: none; z-index: 4; }
+      #feed li { font-weight: 900; font-size: 13px; background: rgba(20, 16, 40, 0.72); color: #fffaf0; border-radius: 10px; padding: 3px 9px; display: flex; align-items: center; gap: 5px; transition: opacity 0.5s; animation: rise 0.3s ease-out; }
+      #feed li.out { opacity: 0; }
+      #feed li i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+      #feed li s { text-decoration: none; }
+      #feed li b { color: #ffd23a; }
       #mute { pointer-events: auto; font-size: 12px; padding: 6px 10px; min-height: 36px; }
 
       .screen {
@@ -195,6 +230,8 @@
       </div>
     </div>
     <div id="toast" class="outline"></div>
+    <div id="hypes"></div>
+    <ol id="feed"></ol>
 
     <div id="title" class="screen">
       <h1 class="logo outline"><span class="a">PRATO</span><span class="b">MATTO</span></h1>
@@ -210,6 +247,7 @@
           <input id="nick-input" maxlength="16" placeholder="il tuo nick (facoltativo)" enterkeyhint="go" spellcheck="false" aria-label="Nick" />
           <button id="play" class="big" type="button">GIOCA</button>
         </form>
+        <button id="night" class="big night" type="button" aria-pressed="false">☾ NOTTE</button>
         <p class="hint chip" id="how">Mouse, oppure ← → (A D) per sterzare · Esci, fai il giro, rientra</p>
         <p class="small chip">Il nick lo vede solo Davide, la classifica pubblica è anonima.</p>
       </div>

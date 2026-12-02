@@ -170,9 +170,13 @@ export class Field {
     return this.count[id] - before;
   }
 
+  // celle liberate dall'ultimo clear (per l'effetto del prato che brucia)
+  cleared = new Int32Array(N * N);
+  clearedN = 0;
   clear(id: number) {
     const o = this.owner;
-    for (let k = 0; k < o.length; k++) if (o[k] === id) (o[k] = 0), this.touch(k);
+    this.clearedN = 0;
+    for (let k = 0; k < o.length; k++) if (o[k] === id) (o[k] = 0), this.touch(k), (this.cleared[this.clearedN++] = k);
     this.count[0] += this.count[id];
     this.count[id] = 0;
     this.version++;

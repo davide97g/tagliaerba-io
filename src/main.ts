@@ -2,7 +2,11 @@ import * as THREE from "three";
 import { World, Field, Mower, Ev, Cause, R, N, CELL, ORIGIN, TRAIL_W, SPEED, BOT_NAMES } from "./world";
 import { KINDS } from "./kinds";
 import { makeMower, MowerModel, tuftGeometry, hedge, tree, flowerBed, house } from "./models";
-import { initAudio, toggleMute, isMuted, sfx, engineOn, engineSet, engineOff } from "./audio";
+import { initAudio, toggleMute, isMuted, sfx, engineOn, engineSet, engineOff, musicFull, drop, beat, BPM } from "./audio";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import * as scores from "./scores";
 
 const qs = new URLSearchParams(location.search);
@@ -25,7 +29,8 @@ scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.Fog(SKY, 70, 150);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
 
-scene.add(new THREE.HemisphereLight(0xe8f6ff, 0x55803a, 1.5));
+const hemi = new THREE.HemisphereLight(0xe8f6ff, 0x55803a, 1.5);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d6, 2.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -39,6 +44,23 @@ sc.far = 80;
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
 
+// bagliore: solo ciò che supera la soglia (lava, neon, lucine, scie che brillano)
+const hasPadEarly = matchMedia("(pointer: coarse)").matches || qs.has("touch");
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.5, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+let night = false;
+try {
+  night = localStorage.getItem("pm-night") === "1";
+} catch {
+  /* niente */
+}
+if (qs.has("night")) night = true;
+if (qs.has("day")) night = false;
+
 function resize() {
   const w = canvas.clientWidth || innerWidth;
   const h = canvas.clientHeight || innerHeight;
@@ -46,12 +68,38 @@ function resize() {
   const pr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2.2e6 / (w * h)));
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
+  composer.setPixelRatio(pr);
+  composer.setSize(w, h);
+  // il bagliore a mezza risoluzione (un quarto sui telefoni): costa poco e sfuma meglio
+  const bs = hasPadEarly ? 0.25 : 0.5;
+  bloom.resolution.set(w * pr * bs, h * pr * bs);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
 
+// ---------- giorno / notte ----------
+const outerMat = new THREE.MeshLambertMaterial({ color: 0x5c9a40 });
+function applyTheme() {
+  const sky = night ? 0x0b0d2a : SKY;
+  (scene.background as THREE.Color).setHex(sky);
+  (scene.fog as THREE.Fog).color.setHex(sky);
+  hemi.color.setHex(night ? 0x6f7cff : 0xe8f6ff);
+  hemi.groundColor.setHex(night ? 0x1a2a3a : 0x55803a);
+  hemi.intensity = night ? 0.9 : 1.5;
+  sun.color.setHex(night ? 0xa9b8ff : 0xfff0d6);
+  sun.intensity = night ? 1.4 : 2.6;
+  bloom.strength = night ? 0.8 : 0.45;
+  bloom.threshold = night ? 0.8 : 0.92;
+  bloom.radius = night ? 0.6 : 0.5;
+  groundUniforms.nightK.value = night ? 1 : 0;
+  lastBeatN = -1;
+  const b = $("night");
+  b.textContent = night ? "☀ GIORNO" : "☾ NOTTE";
+  b.setAttribute("aria-pressed", String(night));
+}
+
 // ---------- mondo fuori dal giardino ----------
-const outer = new THREE.Mesh(new THREE.CircleGeometry(170, 64), new THREE.MeshLambertMaterial({ color: 0x5c9a40 }));
+const outer = new THREE.Mesh(new THREE.CircleGeometry(170, 64), outerMat);
 outer.rotation.x = -Math.PI / 2;
 outer.position.y = -0.03;
 outer.receiveShadow = true;
@@ -95,6 +143,10 @@ const groundUniforms = {
   pal: { value: palette },
   kind: { value: new Array(16).fill(0) as number[] },
   uTime: { value: 0 },
+  uBeat: { value: 0 },
+  burnTex: { value: null as THREE.DataTexture | null },
+  burn: { value: new THREE.Vector4(-99, 0, 0, 0) }, // t0, id
+  nightK: { value: 0 },
   caps: { value: caps },
   grassA: { value: new THREE.Color(0x4f8f30) },
   grassB: { value: new THREE.Color(0x6aa83f) },
@@ -118,6 +170,16 @@ float idAt(vec2 c) { return floor(texture2D(idTex, (c + 0.5) / ${N}.0).r * 255.0
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 uniform float kind[16];
 uniform float uTime;
+uniform float uBeat;
+uniform sampler2D burnTex;
+uniform vec4 burn;
+uniform float nightK;
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453), f.x),
+             mix(fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), f.x), f.y);
+}
 uniform vec4 caps[6];
 vec2 h22(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
 // Voronoi: distanza dal centro, distanza dal bordo, hash della cella
@@ -214,7 +276,7 @@ vec3 colOf(float id, vec2 p, inout vec3 glow) {
   } else if (k == 10) { // discoteca
     vec2 t = floor(p / 1.4);
     vec2 f = fract(p / 1.4);
-    float bt = uTime * 118.0 / 60.0;
+    float bt = uBeat;
     float beat = floor(bt);
     vec3 tile = hsv(h21(t + beat * 0.37), 0.75, 1.0);
     float on = step(0.5, h21(t * 1.3 + beat));
@@ -258,6 +320,19 @@ vec3 colOf(float id, vec2 p, inout vec3 glow) {
   float aa = fwidth(m) * 1.2 + 1e-4;
   if (b1 > 0.5 && b1 < 250.0) c1 *= mix(0.68, 1.0, smoothstep(0.08, 0.3, m));
   if (b2 > 0.5 && b2 < 250.0) c2 *= 0.68;
+  // prato di chi è appena morto: si carbonizza e brucia via con un fronte incandescente
+  float bAge = uTime - burn.x;
+  if (bAge < 1.6 && b1 < 0.5 && texture2D(burnTex, (floor(g + 0.5) + 0.5) / ${N}.0).r > 0.5) {
+    float n = vnoise(vXZ * 1.3) * 0.7 + vnoise(vXZ * 4.0) * 0.3;
+    float front = bAge / 1.3;
+    if (n > front) {
+      vec3 dummy = vec3(0.0);
+      c1 = colOf(burn.y, vXZ, dummy) * 0.35;
+      float e = 1.0 - smoothstep(0.0, 0.1, n - front);
+      c1 = mix(c1, vec3(1.0, 0.35, 0.05), e);
+      g1 += vec3(2.2, 0.7, 0.1) * e;
+    }
+  }
   float mixK = clamp(0.5 + m / aa, 0.0, 1.0);
   diffuseColor.rgb *= mix(c2, c1, mixK);
   vec3 glow = mix(g2, g1, mixK);
@@ -270,7 +345,8 @@ vec3 colOf(float id, vec2 p, inout vec3 glow) {
     float ring = exp(-pow((d - age * 15.0) * 0.8, 2.0)) * (1.0 - age / 1.4);
     glow += (c1 * 1.2 + 0.25) * ring * mixK;
   }
-  totalEmissiveRadiance += glow;
+  // di notte i prati speciali brillano di più
+  totalEmissiveRadiance += glow * (1.0 + nightK * 0.3) + diffuseColor.rgb * nightK * 0.05;
 }`,
     );
 };
@@ -285,6 +361,19 @@ function setPalette(w: World) {
     palette[m.id].setHex(m.color).convertSRGBToLinear().lerp(new THREE.Color(0xffffff), 0.02);
     groundUniforms.kind.value[m.id] = kindFor(m).pattern;
   }
+}
+
+const burnData = new Uint8Array(N * N);
+const burnTex = new THREE.DataTexture(burnData, N, N, THREE.RedFormat, THREE.UnsignedByteType);
+burnTex.magFilter = THREE.NearestFilter;
+burnTex.minFilter = THREE.NearestFilter;
+burnTex.unpackAlignment = 1;
+groundUniforms.burnTex.value = burnTex;
+function startBurn(f: Field, id: number) {
+  burnData.fill(0);
+  for (let i = 0; i < f.clearedN; i++) burnData[f.cleared[i]] = 255;
+  burnTex.needsUpdate = true;
+  groundUniforms.burn.value.set(clock, id, 0, 0);
 }
 
 function bake(f: Field, _all = false) {
@@ -430,6 +519,146 @@ function stepParts(dt: number) {
 }
 emit(0, -10, 0, 0, 0, 0, 0xffffff, 0); // crea instanceColor
 
+// seconda riserva: particelle che brillano (niente luce, colore oltre 1 = bagliore)
+const GMAX = 900;
+const glowParts = new THREE.InstancedMesh(
+  new THREE.OctahedronGeometry(0.09, 0),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+  GMAX,
+);
+glowParts.frustumCulled = false;
+scene.add(glowParts);
+const gp = new Float32Array(GMAX * 3);
+const gv = new Float32Array(GMAX * 3);
+const gl0 = new Float32Array(GMAX);
+const gl = new Float32Array(GMAX);
+const gs = new Float32Array(GMAX);
+const gGrav = new Float32Array(GMAX);
+let gNext = 0;
+function spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, life = 0.7, size = 1, grav = 10, power = 2.2) {
+  const i = gNext;
+  gNext = (gNext + 1) % GMAX;
+  gp.set([x, y, z], i * 3);
+  gv.set([vx, vy, vz], i * 3);
+  gl[i] = gl0[i] = life;
+  gs[i] = size;
+  gGrav[i] = grav;
+  glowParts.setColorAt(i, tmpCol.setHex(color).convertSRGBToLinear().multiplyScalar(power));
+  glowParts.instanceColor!.needsUpdate = true;
+}
+spark(0, -10, 0, 0, 0, 0, 0xffffff, 0);
+function stepSparks(dt: number) {
+  for (let i = 0; i < GMAX; i++) {
+    if (gl[i] <= 0) {
+      dummy.scale.set(0, 0, 0);
+      dummy.updateMatrix();
+      glowParts.setMatrixAt(i, dummy.matrix);
+      continue;
+    }
+    gl[i] -= dt;
+    gv[i * 3 + 1] -= gGrav[i] * dt;
+    gv[i * 3] *= 1 - dt * 1.2;
+    gv[i * 3 + 2] *= 1 - dt * 1.2;
+    gp[i * 3] += gv[i * 3] * dt;
+    gp[i * 3 + 1] = Math.max(0.05, gp[i * 3 + 1] + gv[i * 3 + 1] * dt);
+    gp[i * 3 + 2] += gv[i * 3 + 2] * dt;
+    const k = gl[i] / gl0[i];
+    const sc = gs[i] * (k < 0.3 ? k / 0.3 : 1);
+    dummy.position.set(gp[i * 3], gp[i * 3 + 1], gp[i * 3 + 2]);
+    dummy.rotation.set(k * 9, k * 7, 0);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    glowParts.setMatrixAt(i, dummy.matrix);
+  }
+  glowParts.instanceMatrix.needsUpdate = true;
+}
+function confetti(x: number, z: number, n: number, cols: number[], speed = 6) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = speed * (0.4 + Math.random() * 0.8);
+    spark(x, 0.6, z, Math.cos(a) * sp, 5 + Math.random() * 8, Math.sin(a) * sp, cols[i % cols.length], 1 + Math.random() * 0.6, 0.8 + Math.random() * 0.8, 9);
+  }
+}
+
+// ---------- lucine sulla siepe: inseguimento a tempo di musica ----------
+const LIGHTS = 260;
+const lucine = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), LIGHTS);
+{
+  for (let i = 0; i < LIGHTS; i++) {
+    const a = (i / LIGHTS) * Math.PI * 2;
+    dummy.position.set(Math.cos(a) * (R + 0.15), 1.25 + Math.sin(i * 1.7) * 0.25, Math.sin(a) * (R + 0.15));
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    lucine.setMatrixAt(i, dummy.matrix);
+    lucine.setColorAt(i, tmpCol.setHex(0xffffff));
+  }
+}
+scene.add(lucine);
+const LUCI = [0xff3fa4, 0x3ff2ff, 0xffe14a, 0x8a5bff];
+let lastBeatN = -1;
+function stepLucine() {
+  const b = beat();
+  const bn = Math.floor(b * 2);
+  if (bn === lastBeatN) return;
+  lastBeatN = bn;
+  const pow = night ? 3.2 : 1.4;
+  for (let i = 0; i < LIGHTS; i++) {
+    const on = (i + bn) % 4 === 0 || (i + bn) % 4 === 2;
+    lucine.setColorAt(i, tmpCol.setHex(LUCI[(i + Math.floor(bn / 4)) % 4]).convertSRGBToLinear().multiplyScalar(on ? pow : pow * 0.18));
+  }
+  lucine.instanceColor!.needsUpdate = true;
+}
+
+// ---------- neon sotto i tosaerba + corona del primo ----------
+const glowTex = (() => {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const x = c.getContext("2d")!;
+  const g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.45, "rgba(255,255,255,0.55)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+function makeUnderglow(color: number) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: new THREE.Color(color).convertSRGBToLinear().multiplyScalar(1.6),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    }),
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 3;
+  return m;
+}
+const crown = (() => {
+  const g = new THREE.Group();
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffd23a, metalness: 0.3, roughness: 0.25, emissive: 0xff9a00, emissiveIntensity: 0.8 });
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.18, 16, 1, true), gold);
+  band.material.side = THREE.DoubleSide;
+  g.add(band);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 6), gold);
+    sp.position.set(Math.cos(a) * 0.3, 0.19, Math.sin(a) * 0.3);
+    g.add(sp);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), new THREE.MeshBasicMaterial({ color: new THREE.Color(LUCI[i % 4]).multiplyScalar(2), toneMapped: false }));
+    gem.position.set(Math.cos(a) * 0.31, 0.02, Math.sin(a) * 0.31);
+    g.add(gem);
+  }
+  g.visible = false;
+  scene.add(g);
+  return g;
+})();
+
 // ---------- tosaerba ----------
 const MAXP = 2400;
 type View = {
@@ -440,6 +669,7 @@ type View = {
   tcol: Float32Array;
   tc: THREE.Color;
   label: THREE.Sprite;
+  glow: THREE.Mesh;
   pop: number;
   wasAlive: boolean;
   roll: number;
@@ -482,7 +712,7 @@ function makeLabel(text: string, color: number, me: boolean): THREE.Sprite {
 
 function buildViews(w: World) {
   for (const v of views) {
-    scene.remove(v.model.root, v.trail, v.label);
+    scene.remove(v.model.root, v.trail, v.label, v.glow);
     v.trail.geometry.dispose();
     (v.label.material as THREE.SpriteMaterial).map?.dispose();
   }
@@ -506,7 +736,9 @@ function buildViews(w: World) {
     scene.add(trail);
     const label = makeLabel(m.player ? nickLabel() : m.name, m.color, m.player);
     scene.add(label);
-    return { m, model, trail, tpos, tcol, tc, label, pop: 0, wasAlive: false, roll: 0 };
+    const glow = makeUnderglow(kindFor(m).color === 0x3a2a2e ? 0xff6a1a : kindFor(m).color);
+    scene.add(glow);
+    return { m, model, trail, tpos, tcol, tc, label, glow, pop: 0, wasAlive: false, roll: 0 };
   });
 }
 
@@ -573,6 +805,7 @@ function updateViews(dt: number, t: number) {
     if (m.alive && !v.wasAlive) v.pop = 0;
     v.wasAlive = m.alive;
     root.visible = m.alive;
+    v.glow.visible = m.alive;
     v.label.visible = m.alive && (state !== "title" || !m.player);
     if (!m.alive) {
       updateTrail(v, t);
@@ -583,6 +816,9 @@ function updateViews(dt: number, t: number) {
     const s = p < 1 ? 1 + Math.sin(p * Math.PI) * 0.35 - (1 - p) * 0.9 : 1;
     root.scale.setScalar(Math.max(0.05, s));
     root.position.set(m.x, 0, m.z);
+    const pulse = 1 - (beat() % 1);
+    v.glow.position.set(m.x, 0.05, m.z);
+    v.glow.scale.setScalar((2.3 + pulse * 0.5) * (m.player ? 1.15 : 1) * Math.max(0.05, s));
     root.rotation.y = -m.a;
     const turn = angDiff(m.a, m.want);
     v.roll += (Math.max(-0.5, Math.min(0.5, turn)) * 0.25 - v.roll) * Math.min(1, dt * 8);
@@ -606,6 +842,23 @@ function updateViews(dt: number, t: number) {
         Math.random() < 0.6 ? 0x6fb447 : bits[Math.floor(Math.random() * bits.length)],
         0.6,
       );
+      if (m.out && Math.random() < 0.55) {
+        // scarico: fiammate dietro (azzurre da nitro per il giocatore)
+        const back = m.a + Math.PI + (Math.random() - 0.5) * 0.35;
+        const nitro = m.player;
+        spark(
+          m.x + Math.cos(back) * 0.75,
+          0.45,
+          m.z + Math.sin(back) * 0.75,
+          Math.cos(back) * 3 + (Math.random() - 0.5),
+          0.6 + Math.random(),
+          Math.sin(back) * 3 + (Math.random() - 0.5),
+          nitro ? (Math.random() < 0.5 ? 0x5fd8ff : 0xb0f0ff) : Math.random() < 0.5 ? 0xff7a1a : 0xffd23a,
+          0.22 + Math.random() * 0.12,
+          0.9,
+          -2,
+        );
+      }
       if (kindFor(m).key === "drago" && Math.random() < 0.8) {
         // fiammata dal muso
         const sp = 3 + Math.random() * 3;
@@ -696,6 +949,11 @@ function play() {
   state = "play";
   startT = world.t;
   engineOn();
+  musicFull(true);
+  streak = 0;
+  lastRank = 99;
+  dropsDone = 0;
+  $("feed").innerHTML = "";
   $("live").hidden = false;
   $("share").parentElement!.hidden = false;
   showToast("VIA!");
@@ -707,6 +965,7 @@ function hideScreens() {
 
 function toTitle() {
   engineOff();
+  musicFull(false);
   hideScreens();
   $("title").hidden = false;
   $("live").hidden = true;
@@ -716,6 +975,42 @@ function toTitle() {
   refreshSkin();
   loadBoard($("board-title-list"));
 }
+
+// ---------- regia tamarra ----------
+let shake = 0; // ampiezza tremolio (m)
+let slowUntil = 0; // tempo reale fino a cui va al rallentatore
+let fovKick = 0;
+let streak = 0;
+let streakT = -99;
+let lastRank = 99;
+let dropsDone = 0;
+const DROPS = [0.1, 0.25, 0.5];
+const TIERS: [number, string, number][] = [
+  [0.05, "LEGGENDARIO", 3],
+  [0.025, "TAMARRO", 2],
+  [0.01, "MEGA", 1],
+  [0.003, "NICE", 0],
+];
+function hype(text: string, kind: "tier" | "kill" | "small" = "tier", level = 0) {
+  for (const old of $("hypes").querySelectorAll(`.hype-${kind}`)) old.remove(); // la nuova sostituisce la vecchia
+  const el = document.createElement("div");
+  el.className = `hype hype-${kind} lv${level}`;
+  el.textContent = text;
+  $("hypes").append(el);
+  window.setTimeout(() => el.remove(), kind === "small" ? 1200 : 1500);
+}
+function feed(html: string) {
+  const f = $("feed");
+  const el = document.createElement("li");
+  el.innerHTML = html;
+  f.prepend(el);
+  while (f.children.length > 4) f.lastElementChild!.remove();
+  window.setTimeout(() => el.classList.add("out"), 4500);
+  window.setTimeout(() => el.remove(), 5000);
+}
+const dot = (m: Mower) => `<i style="background:#${new THREE.Color(m.color).getHexString()}"></i>`;
+const who = (m: Mower) => (m.player ? "<b>TU</b>" : m.name);
+const FEED_CAUSE: Record<Cause, string> = { cut: "✂", crash: "💥", eaten: "🍽", self: "🌀", wall: "🌳" };
 
 // ---------- eventi del mondo ----------
 const REASONS: Record<Cause, (k: string) => string> = {
@@ -735,6 +1030,7 @@ function handle(e: Ev) {
       caps[capNext].set(e.x, e.z, clock, e.id);
       capNext = (capNext + 1) % caps.length;
     }
+    if (near(e.x, e.z) && share > 0.002) confetti(e.x, e.z, Math.min(90, 10 + share * 2500), [m.color, ...kindFor(m).bits, ...LUCI], 4 + share * 160);
     if (near(e.x, e.z)) {
       const bits = kindFor(m).bits;
       for (let i = 0; i < Math.min(40, 8 + share * 600); i++) {
@@ -746,8 +1042,36 @@ function handle(e: Ev) {
     if (m === me && state === "play") {
       sfx.capture(share);
       floatGain(e.x, e.z, share);
+      const tier = TIERS.find(([min]) => share >= min);
+      if (tier) {
+        hype(tier[1] + "!", "tier", tier[2]);
+        shake = Math.max(shake, 0.12 + tier[2] * 0.14);
+        fovKick = Math.max(fovKick, 2 + tier[2] * 2.5);
+        sfx.boom(tier[2]);
+        if (tier[2] >= 2) sfx.horn();
+        if (tier[2] >= 3) slowUntil = performance.now() + 450;
+      }
+      const sh = world.field.share(me.id);
+      while (dropsDone < DROPS.length && sh >= DROPS[dropsDone]) {
+        hype(`${Math.round(DROPS[dropsDone] * 100)}% DEL GIARDINO!`, "small");
+        drop();
+        dropsDone++;
+      }
     }
   } else if (e.type === "death") {
+    const k = world.mowers[e.by - 1];
+    if (state === "play")
+      feed(
+        e.cause === "wall" || e.cause === "self" || !k || k === m
+          ? `${dot(m)}${who(m)} <s>${FEED_CAUSE[e.cause]}</s>`
+          : `${dot(k)}${who(k)} <s>${FEED_CAUSE[e.cause]}</s> ${dot(m)}${who(m)}`,
+      );
+    if (near(e.x, e.z) || m === me) {
+      startBurn(world.field, m.id);
+      confetti(e.x, e.z, 50, [m.color, 0xff7a1a, 0xffd23a, 0xffffff], 7);
+      for (let i = 0; i < 24; i++) spark(e.x, 0.8, e.z, (Math.random() - 0.5) * 3, 6 + Math.random() * 6, (Math.random() - 0.5) * 3, 0xffd23a, 0.5, 1.4, 4, 3);
+      shake = Math.max(shake, m === me ? 0.6 : 0.2);
+    }
     if (near(e.x, e.z)) {
       for (let i = 0; i < 36; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -758,7 +1082,14 @@ function handle(e: Ev) {
     }
     if (me && e.by === me.id && m !== me && state === "play") {
       sfx.snip();
-      showToast(`TAGLIATO ${m.name.toUpperCase()}!`);
+      sfx.horn();
+      streak = world.t - streakT < 8 ? streak + 1 : 1;
+      streakT = world.t;
+      hype(`TAGLIATO ${m.name.toUpperCase()}!`, "kill");
+      if (streak >= 2) window.setTimeout(() => hype(streak >= 4 ? "STRAGE DEL PRATO!" : streak === 3 ? "TRIPLO TAGLIO!" : "DOPPIO TAGLIO!", "tier", Math.min(3, streak)), 450);
+      slowUntil = performance.now() + 550;
+      fovKick = Math.max(fovKick, 7);
+      shake = Math.max(shake, 0.45);
     }
     if (m === me && state === "play") gameOver(e.cause, world.mowers[e.by - 1]?.name ?? "");
   } else if (e.type === "leave" && m === me && state === "play") {
@@ -870,6 +1201,8 @@ async function loadBoard(el: HTMLElement) {
 
 // ---------- HUD ----------
 let hudT = 0;
+let crownOn: Mower | null = null;
+let lastSorpasso = 0;
 function updateHud(dt: number) {
   hudT -= dt;
   if (hudT > 0) return;
@@ -878,12 +1211,28 @@ function updateHud(dt: number) {
     $("share").textContent = pct(world.field.share(me.id));
     $("sub").textContent = me.kills ? `Tagliati ${me.kills}` : " ";
   }
-  if (state === "title") return;
+  if (state === "title") {
+    crown.visible = false;
+    crownOn = null;
+    return;
+  }
   const rows = world.mowers
     .map((m) => ({ m, s: m.alive ? world.field.share(m.id) : 0 }))
     .sort((a, b) => b.s - a.s);
   const top = rows.slice(0, 5);
   const mine = rows.findIndex((r) => r.m === me);
+  if (state === "play" && me && me.alive && mine >= 0) {
+    if (mine < lastRank && lastRank < 99 && rows[mine].s > 0.004 && performance.now() - lastSorpasso > 1500) {
+      lastSorpasso = performance.now();
+      hype(mine === 0 ? "SEI PRIMO!" : `SORPASSO! ${mine + 1}°`, "small");
+      sfx.whoosh();
+    }
+    lastRank = mine;
+  }
+  // corona al primo
+  const lead = rows[0];
+  crown.visible = !!lead && lead.m.alive && lead.s > 0.01;
+  crownOn = crown.visible ? lead.m : null;
   const html = top.map((r, i) => li(r.m, r.s, i + 1));
   if (mine >= 5) html.push(li(rows[mine].m, rows[mine].s, mine + 1));
   $("live").innerHTML = html.join("");
@@ -900,6 +1249,8 @@ function li(m: Mower, s: number, rank: number) {
 function placeCamera(dt: number) {
   const portrait = camera.aspect < 1;
   let h = state === "title" ? 34 : 17 + Math.sqrt(me ? world.field.share(me.id) : 0) * 16;
+  // fuori casa la camera si allarga un po' (senso di velocità e di rischio)
+  if (me && me.alive && me.out && state === "play") h += Math.min(5, (me.trail.length / 2) * 0.045);
   if (portrait) h *= Math.min(1.7, Math.pow(1 / camera.aspect, 0.55));
   camH += (h - camH) * (1 - Math.exp(-dt * 2));
   const f = follow;
@@ -911,6 +1262,18 @@ function placeCamera(dt: number) {
   camPos.set(camTarget.x, camH, camTarget.z + camH * 0.62);
   camera.position.copy(camPos);
   camera.lookAt(camTarget.x, 0, camTarget.z + 1.2);
+  if (shake > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * shake;
+    camera.position.y += (Math.random() - 0.5) * shake * 0.6;
+    camera.position.z += (Math.random() - 0.5) * shake;
+    shake *= Math.exp(-dt * 7);
+  }
+  const fov = 42 - fovKick;
+  if (Math.abs(camera.fov - fov) > 0.01) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  fovKick *= Math.exp(-dt * 6);
   // ombra agganciata alla griglia dei suoi texel: i bordi non tremolano mentre la camera scorre
   const tx = 52 / 1024;
   const sx = Math.round(camTarget.x / tx) * tx;
@@ -1106,8 +1469,9 @@ let last = performance.now();
 let clock = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const realDt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  const dt = now < slowUntil ? realDt * 0.28 : realDt; // rallentatore sui tagli e sulle prese leggendarie
   clock += dt;
   if (state !== "pause") {
     steer(dt);
@@ -1129,16 +1493,40 @@ function frame(now: number) {
     retarget(world.field, false);
   }
   groundUniforms.uTime.value = clock;
+  groundUniforms.uBeat.value = beat();
+  stepSparks(state === "pause" ? 0 : dt);
+  stepLucine();
+  if (crownOn) {
+    crown.position.set(crownOn.x, 2.55 + Math.sin(clock * 4) * 0.08, crownOn.z);
+    crown.rotation.y = clock * 2;
+  }
   animateTufts(dt);
   updateViews(state === "pause" ? 0 : dt, clock);
   stepParts(state === "pause" ? 0 : dt);
-  placeCamera(dt);
+  placeCamera(realDt);
   updateHud(dt);
-  renderer.render(scene, camera);
+  composer.render();
 }
+
+$("night").addEventListener("click", (e) => {
+  night = !night;
+  try {
+    localStorage.setItem("pm-night", night ? "1" : "0");
+  } catch {
+    /* niente */
+  }
+  initAudio();
+  sfx.select();
+  applyTheme();
+  (e.currentTarget as HTMLElement).blur();
+});
+addEventListener("keydown", (e) => {
+  if (e.code === "KeyN" && (e.target as HTMLElement).tagName !== "INPUT") $("night").click();
+});
 
 addEventListener("resize", resize);
 resize();
+applyTheme();
 toTitle();
 if (qs.has("play")) play();
 requestAnimationFrame(frame);
