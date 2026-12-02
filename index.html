@@ -217,6 +217,33 @@
       #knob { position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; margin: -22% 0 0 -22%; border-radius: 50%; background: var(--sun); border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); }
       .padbar p { position: absolute; left: 14px; right: 14px; top: 6px; margin: 0; text-align: center; color: rgba(255, 250, 240, 0.75); font-weight: 900; font-size: 11px; pointer-events: none; }
 
+
+      /* animazioni carine dell'interfaccia */
+      .logo { animation: floaty 3.2s ease-in-out infinite; }
+      .logo .a, .logo .b { display: inline-block; }
+      .logo .b { animation: boing 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
+      @keyframes floaty { 0%, 100% { translate: 0 0; } 50% { translate: 0 -8px; } }
+      @keyframes boing { 0%, 70%, 100% { scale: 1 1; } 78% { scale: 1.15 0.85; } 86% { scale: 0.9 1.15; } 93% { scale: 1.04 0.97; } }
+      .tag { animation: popin 0.5s 0.15s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+      .picker, .cta { animation: popin 0.5s 0.25s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+      @keyframes popin { from { opacity: 0; scale: 0.6; } to { opacity: 1; scale: 1; } }
+      #skin-prev:hover { animation: nudge-l 0.5s ease-in-out infinite; }
+      #skin-next:hover { animation: nudge-r 0.5s ease-in-out infinite; }
+      @keyframes nudge-l { 50% { translate: -4px 0; } }
+      @keyframes nudge-r { 50% { translate: 4px 0; } }
+      #skin-name.swap { animation: swap 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
+      @keyframes swap { from { scale: 0.4 1.4; opacity: 0.2; } to { scale: 1; opacity: 1; } }
+      .big { position: relative; overflow: hidden; }
+      .big::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255,255,255,0.65), transparent); animation: shine 2.8s ease-in-out infinite; pointer-events: none; }
+      @keyframes shine { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+      @media (hover: hover) { button:hover { scale: 1.05; } }
+      #share { display: inline-block; transform-origin: 0 60%; }
+      #share.bump { animation: bump 0.45s cubic-bezier(0.2, 1.8, 0.4, 1); }
+      @keyframes bump { 0% { scale: 1; } 30% { scale: 1.35; color: var(--sun); } 100% { scale: 1; } }
+      #over .panel, #pause h2 { animation: popin 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+      #knob { transition: transform 0.06s; }
+      @media (max-width: 520px) and (min-height: 521px) { .logo { margin-top: 56px; } }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
       @media (max-height: 520px) {
         .logo { margin-top: 0; }
         .logo { font-size: 40px; }

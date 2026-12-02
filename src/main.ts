@@ -8,6 +8,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import * as scores from "./scores";
+import { Decor } from "./decor";
 
 const qs = new URLSearchParams(location.search);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -495,6 +496,7 @@ function emit(x: number, y: number, z: number, vx: number, vy: number, vz: numbe
   parts.setColorAt(i, tmpCol.setHex(color));
   parts.instanceColor!.needsUpdate = true;
 }
+const decor = new Decor(scene, R, emit);
 function stepParts(dt: number) {
   for (let i = 0; i < PMAX; i++) {
     if (pl[i] <= 0) {
@@ -675,6 +677,7 @@ type View = {
   pop: number;
   wasAlive: boolean;
   roll: number;
+  boing: number; // rimbalzo dopo una presa
 };
 let views: View[] = [];
 const trailIndex = (() => {
@@ -740,7 +743,7 @@ function buildViews(w: World) {
     scene.add(label);
     const glow = makeUnderglow(kindFor(m).color === 0x3a2a2e ? 0xff6a1a : kindFor(m).color);
     scene.add(glow);
-    return { m, model, trail, tpos, tcol, tc, label, glow, pop: 0, wasAlive: false, roll: 0 };
+    return { m, model, trail, tpos, tcol, tc, label, glow, pop: 0, wasAlive: false, roll: 0, boing: 0 };
   });
 }
 
@@ -800,11 +803,18 @@ const angDiff = (a: number, b: number) => {
   return d;
 };
 
+const nearCam = (x: number, z: number) => Math.abs(x - camTarget.x) < 26 && Math.abs(z - camTarget.z) < 22;
 function updateViews(dt: number, t: number) {
   for (const v of views) {
     const m = v.m;
     const root = v.model.root;
-    if (m.alive && !v.wasAlive) v.pop = 0;
+    if (m.alive && !v.wasAlive) {
+      v.pop = 0;
+      if (nearCam(m.x, m.z)) for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        decor.puff(m.x + Math.cos(a) * 0.9, 0.3, m.z + Math.sin(a) * 0.9, 0.55, 0xffffff, 1.4, 0.7);
+      }
+    }
     v.wasAlive = m.alive;
     root.visible = m.alive;
     v.glow.visible = m.alive;
@@ -816,7 +826,15 @@ function updateViews(dt: number, t: number) {
     v.pop = Math.min(1, v.pop + dt * 3);
     const p = v.pop;
     const s = p < 1 ? 1 + Math.sin(p * Math.PI) * 0.35 - (1 - p) * 0.9 : 1;
-    root.scale.setScalar(Math.max(0.05, s));
+    let sy = 1;
+    let sxz = 1;
+    if (v.boing > 0) {
+      v.boing = Math.max(0, v.boing - dt * 2.2);
+      const w = Math.sin((1 - v.boing) * Math.PI * 4) * v.boing;
+      sy = 1 + w * 0.3;
+      sxz = 1 - w * 0.15;
+    }
+    root.scale.set(Math.max(0.05, s) * sxz, Math.max(0.05, s) * sy, Math.max(0.05, s) * sxz);
     root.position.set(m.x, 0, m.z);
     const pulse = 1 - (beat() % 1);
     v.glow.position.set(m.x, 0.05, m.z);
@@ -830,6 +848,20 @@ function updateViews(dt: number, t: number) {
     v.label.position.set(m.x, 2.1, m.z);
     updateTrail(v, t);
     if (m.out) mowUnder(m);
+    // effettini: polvere dalle ruote sul proprio prato, icone dei tosaerba
+    if (nearCam(m.x, m.z) && dt > 0) {
+      const own = world.field.at(m.x, m.z) === m.id;
+      if (own && Math.random() < dt * 7) {
+        const back = m.a + Math.PI + (Math.random() - 0.5) * 0.8;
+        decor.puff(m.x + Math.cos(back) * 0.7, 0.15, m.z + Math.sin(back) * 0.7, 0.32 + Math.random() * 0.15, night ? 0x9aa0c0 : 0xf3ead8, 0.7, 0.5);
+      }
+      const k = kindFor(m).key;
+      const rate = k === "disco" ? 2.2 : k === "unicorno" ? 1.4 : k === "lumaca" && own ? 0.9 : k === "mucca" ? 0.25 : 0;
+      if (rate && Math.random() < dt * rate) {
+        const ic = k === "disco" ? "note" : k === "unicorno" ? "heart" : k === "lumaca" ? "zzz" : "moo";
+        decor.icon(ic, m.x + (Math.random() - 0.5) * 0.6, 1.6, m.z, ic === "moo" ? 1.5 : 0.95, 1.5, (Math.random() - 0.5) * 1.5, 1.6, 0);
+      }
+    }
     // sfalci quando taglia erba non sua (solo vicino alla camera)
     const bits = kindFor(m).bits;
     if (world.field.at(m.x, m.z) !== m.id && Math.abs(m.x - camTarget.x) < 30 && Math.abs(m.z - camTarget.z) < 30 && Math.random() < 0.7) {
@@ -909,6 +941,7 @@ function shuffle<T>(a: T[]): T[] {
 function newWorld(withPlayer: boolean) {
   const seed = Number(qs.get("seed")) || Math.floor(Math.random() * 1e9);
   world = new World(seed);
+  decor.reset((seed % 997) + 1);
   me = null;
   const names = shuffle(BOT_NAMES.slice());
   const others = COVER ? [7, 6, 10, 5, 3, 2, 8, 4, 0, 1, 11] : shuffle(KINDS.map((_, i) => i).filter((i) => !withPlayer || i !== skin));
@@ -1038,6 +1071,18 @@ function handle(e: Ev) {
       capNext = (capNext + 1) % caps.length;
     }
     if (near(e.x, e.z) && share > 0.002) confetti(e.x, e.z, Math.min(90, 10 + share * 2500), [m.color, ...kindFor(m).bits, ...LUCI], 4 + share * 160);
+    if (near(e.x, e.z) && e.gained > 0) {
+      views[e.id - 1].boing = 1;
+      const n = Math.min(7, 1 + Math.floor(share * 400));
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        decor.icon(i % 2 ? "heart" : "star", m.x, 1.8, m.z, 0.9 + Math.min(0.6, share * 20), 1.1 + Math.random() * 0.4, Math.cos(a) * 2.5, 2 + Math.random() * 1.5, Math.sin(a) * 2.5);
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        decor.puff(m.x + Math.cos(a) * 0.8, 0.2, m.z + Math.sin(a) * 0.8, 0.35, 0xffffff, 0.8, 0.5);
+      }
+    }
     if (near(e.x, e.z)) {
       const bits = kindFor(m).bits;
       for (let i = 0; i < Math.min(40, 8 + share * 600); i++) {
@@ -1086,6 +1131,11 @@ function handle(e: Ev) {
         emit(e.x, 0.6, e.z, Math.cos(a) * sp, 3 + Math.random() * 6, Math.sin(a) * sp, i % 3 ? m.color : 0x2b2b33, 1.3);
       }
       if (m !== me && state === "play") sfx.poof();
+      decor.icon("ghost", e.x, 1.2, e.z, 2, 2.2, 0, 1.5, 0);
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * Math.PI * 2;
+        decor.puff(e.x + Math.cos(a) * 0.6, 0.4, e.z + Math.sin(a) * 0.6, 0.6 + Math.random() * 0.4, i % 2 ? 0x8a8aa0 : 0xd8d8e8, 2, 0.9);
+      }
     }
     if (me && e.by === me.id && m !== me && state === "play") {
       sfx.snip();
@@ -1211,12 +1261,24 @@ let hudT = 0;
 let crownOn: Mower | null = null;
 let coverMode = false;
 let lastSorpasso = 0;
+let lastShare = 0;
 function updateHud(dt: number) {
   hudT -= dt;
   if (hudT > 0) return;
   hudT = 0.2;
   if (me) {
-    $("share").textContent = pct(world.field.share(me.id));
+    const txt = pct(world.field.share(me.id));
+    const el = $("share");
+    if (txt !== el.textContent) {
+      const up = world.field.share(me.id) > lastShare + 1e-4;
+      el.textContent = txt;
+      if (up && state === "play") {
+        el.classList.remove("bump");
+        void el.offsetWidth;
+        el.classList.add("bump");
+      }
+    }
+    lastShare = world.field.share(me.id);
     $("sub").textContent = me.kills ? `Tagliati ${me.kills}` : " ";
   }
   if (state === "title") {
@@ -1441,6 +1503,10 @@ document.addEventListener("visibilitychange", () => {
 function refreshSkin() {
   const k = KINDS[skin];
   $("skin-name").textContent = k.name;
+  const sn = $("skin-name");
+  sn.classList.remove("swap");
+  void sn.offsetWidth;
+  sn.classList.add("swap");
   $("skin-desc").textContent = k.desc;
   // anteprima: il primo bot del menu prende il colore scelto
   const v = views[0];
@@ -1523,6 +1589,7 @@ function frame(now: number) {
     crown.rotation.y = clock * 2;
   }
   animateTufts(dt);
+  decor.update(state === "pause" ? 0 : dt, clock, world.mowers, world.field, night, camTarget.x, camTarget.z);
   updateViews(state === "pause" ? 0 : dt, clock);
   stepParts(state === "pause" ? 0 : dt);
   placeCamera(realDt);
