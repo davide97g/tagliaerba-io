@@ -745,7 +745,7 @@ function handle(e: Ev) {
     }
     if (m === me && state === "play") {
       sfx.capture(share);
-      if (share >= 0.005) showToast(`+${pct(share, 1)}`);
+      floatGain(e.x, e.z, share);
     }
   } else if (e.type === "death") {
     if (near(e.x, e.z)) {
@@ -771,6 +771,22 @@ function pct(x: number, d = 1) {
 }
 
 let toastTimer = 0;
+// "+X%" che sale dal punto in cui hai chiuso il giro
+const gainV = new THREE.Vector3();
+function floatGain(x: number, z: number, share: number) {
+  const r = canvas.getBoundingClientRect();
+  gainV.set(x, 3.2, z).project(camera);
+  const el = document.createElement("div");
+  el.className = "gain outline";
+  const big = share >= 0.01;
+  el.textContent = `+${pct(share, share < 0.001 ? 2 : 1)}`;
+  if (big) el.classList.add("big");
+  el.style.left = `${r.left + ((gainV.x + 1) / 2) * r.width}px`;
+  el.style.top = `${r.top + ((1 - gainV.y) / 2) * r.height}px`;
+  document.body.append(el);
+  window.setTimeout(() => el.remove(), 1300);
+}
+
 function showToast(text: string) {
   const t = $("toast");
   t.textContent = text;
@@ -912,16 +928,23 @@ const hit = new THREE.Vector3();
 const hasPad = matchMedia("(pointer: coarse)").matches || qs.has("touch");
 let padDir: number | null = null;
 
-function steer() {
+// Tastiera = sterzo vero: sinistra/destra girano finché le tieni, a qualsiasi angolo.
+// Un tocco breve corregge di poco, tenendo premuto la curva si stringe.
+let keyHold = 0;
+function steer(dt: number) {
   if (!me || !me.alive || me.bot) return;
-  let vx = 0;
-  let vz = 0;
-  if (keys.has("ArrowLeft") || keys.has("KeyA")) vx -= 1;
-  if (keys.has("ArrowRight") || keys.has("KeyD")) vx += 1;
-  if (keys.has("ArrowUp") || keys.has("KeyW")) vz -= 1;
-  if (keys.has("ArrowDown") || keys.has("KeyS")) vz += 1;
-  if (vx || vz) {
-    me.want = Math.atan2(vz, vx);
+  let side = 0;
+  if (keys.has("ArrowLeft") || keys.has("KeyA")) side -= 1;
+  if (keys.has("ArrowRight") || keys.has("KeyD")) side += 1;
+  if (side) {
+    keyHold += dt;
+    const rate = 2.4 + Math.min(1, keyHold / 0.35) * 3.4; // rad/s
+    me.want = me.a + side * rate * dt;
+    return;
+  }
+  keyHold = 0;
+  if (keys.size && !mouse && padDir === null) {
+    me.want = me.a; // frecce su/giù o rilascio: dritto
     return;
   }
   if (padDir !== null) {
@@ -1087,7 +1110,7 @@ function frame(now: number) {
   last = now;
   clock += dt;
   if (state !== "pause") {
-    steer();
+    steer(dt);
     const n = Math.max(1, Math.ceil(dt / STEP - 1e-6));
     for (let k = 0; k < n; k++) {
       world.step(dt / n);

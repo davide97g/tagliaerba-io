@@ -63,6 +63,9 @@
       @media (max-width: 480px) { #live { font-size: 11px; min-width: 120px; } #live li:nth-child(n + 4):not(.me) { display: none; } }
       #toast { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); font-size: clamp(30px, 7vmin, 52px); pointer-events: none; opacity: 0; }
       #toast.go { animation: toast 1s ease-out; }
+      .gain { position: fixed; transform: translate(-50%, -50%); font-size: clamp(22px, 4.5vmin, 34px); color: #fffaf0; pointer-events: none; animation: gain 1.25s cubic-bezier(0.2, 0.8, 0.3, 1) forwards; z-index: 5; }
+      .gain.big { font-size: clamp(30px, 6.5vmin, 50px); color: var(--sun); }
+      @keyframes gain { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.5); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); } 30% { transform: translate(-50%, -70%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%) scale(0.95); } }
       @keyframes toast { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.6); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -90%) scale(1); } }
 
       button {
@@ -207,7 +210,7 @@
           <input id="nick-input" maxlength="16" placeholder="il tuo nick (facoltativo)" enterkeyhint="go" spellcheck="false" aria-label="Nick" />
           <button id="play" class="big" type="button">GIOCA</button>
         </form>
-        <p class="hint chip" id="how">Mouse, frecce o WASD per sterzare · Esci, fai il giro, rientra</p>
+        <p class="hint chip" id="how">Mouse, oppure ← → (A D) per sterzare · Esci, fai il giro, rientra</p>
         <p class="small chip">Il nick lo vede solo Davide, la classifica pubblica è anonima.</p>
       </div>
       <div id="title-board" class="panel">

@@ -266,7 +266,7 @@ export class World {
       z: 0,
       a: 0,
       want: 0,
-      turn: player ? 6.5 : 4.2,
+      turn: player ? 8 : 4.2,
       alive: false,
       out: false,
       trail: [],
