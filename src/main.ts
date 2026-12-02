@@ -1586,10 +1586,9 @@ function placeEgg() {
   egg.g.visible = eggOn;
   if (!me || !eggOn) return;
   if (qs.has("nano")) {
-    const x = me.x + Math.cos(me.a) * 14;
-    const z = me.z + Math.sin(me.a) * 14;
-    const k = Math.min(1, (R - 4) / Math.hypot(x, z));
-    egg.g.position.set(x * k, 0, z * k);
+    // 14 m verso il centro del giardino (il video punta il giocatore da quella parte)
+    const a = Math.atan2(-me.z, -me.x);
+    egg.g.position.set(me.x + Math.cos(a) * 14, 0, me.z + Math.sin(a) * 14);
     return;
   }
   for (let i = 0; i < 80; i++) {
