@@ -15,10 +15,12 @@ ab() { agent-browser "$@" >/dev/null; }
 ab set viewport 630 500 2
 ab open "http://localhost:5353/"
 ab eval 'localStorage.setItem("pm-muted","1"); 1'
-ab open "http://localhost:5353/?cover&seed=3"
-sleep 3
-ab eval 'const s=document.createElement("style"); s.textContent=`#hud,.tag,.picker,.cta,#title-board,#padbar,#feed{display:none!important} .logo{margin-top:26px!important;transform:rotate(-5deg)} .logo span{font-size:96px!important;line-height:.88;background:linear-gradient(180deg,#fff6a8 0%,#ffd23a 45%,#ff5fb0 100%);-webkit-background-clip:text;background-clip:text;color:transparent!important;-webkit-text-stroke:4px #1f1030;text-shadow:none!important;filter:drop-shadow(0 7px 0 #1f1030) drop-shadow(0 0 22px rgba(255,95,200,.8))} .logo .b{background-image:linear-gradient(180deg,#ffffff 0%,#5ff2ff 45%,#8a5bff 100%)!important;font-size:112px!important}`; document.head.append(s); document.activeElement.blur(); 1'
-sleep 1.5
+# copertina = frame vero di gioco (disco di notte, scia arcobaleno, HUD) + logo in basso a sinistra.
+# Il sim gira in tempo reale: ogni run cambia un po', rilanciare finché il frame è bello.
+ab open "http://localhost:5353/?seed=8&bot&god&play&t=60&night&kind=10"
+sleep 2.5
+ab eval "$(cat itch/cover-logo.js)"
+sleep .5
 ab screenshot "$PWD/itch/cover.png"
 
 ab set viewport 960 720 1
