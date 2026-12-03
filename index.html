@@ -191,7 +191,7 @@
       .board { list-style: none; margin: 6px 0 0; padding: 0; font-weight: 900; font-size: 14px; min-width: 170px; }
       .board li { display: grid; grid-template-columns: 2em 1fr auto; gap: 8px; padding: 2px 0; text-align: left; }
       .board li span { opacity: 0.55; }
-      .board li em { font-style: normal; }
+      .board li em { font-style: normal; min-width: 0; max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .board li.me { color: #b5461f; }
       .board li.empty { display: block; opacity: 0.6; font-size: 12px; text-align: center; }
       .board-head { font-family: "Lilita One", sans-serif; font-size: 16px; letter-spacing: 0.04em; }
@@ -305,7 +305,7 @@
         </form>
         <button id="night" class="big night" type="button" aria-pressed="false">☾ NOTTE</button>
         <p class="hint chip" id="how">← → (o A D) per sterzare · Esci, fai il giro, rientra · O per giocare online</p>
-        <p class="small chip">Da solo: tu contro 10 bot. Online: fino a 10 giocatori, si parte quando siete almeno 3 e i posti vuoti li prendono i bot. In partita gli altri vedono il tuo nick; la classifica pubblica è anonima.</p>
+        <p class="small chip">Da solo: tu contro 10 bot. Online: fino a 10 giocatori, si parte quando siete almeno 3 e i posti vuoti li prendono i bot. Il tuo nick compare in partita e in classifica.</p>
       </div>
       <div id="title-board" class="panel">
         <div class="board-head">CLASSIFICA</div>

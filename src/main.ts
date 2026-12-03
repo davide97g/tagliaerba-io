@@ -1385,6 +1385,7 @@ async function finish(peak: number, secs: number) {
   loadBoard($("board-over"));
 }
 
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 async function loadBoard(el: HTMLElement) {
   const b = await scores.board(5);
   if (!b) {
@@ -1396,7 +1397,7 @@ async function loadBoard(el: HTMLElement) {
     return;
   }
   el.innerHTML = b.rows
-    .map((r) => `<li class="${r.me ? "me" : ""}"><span>${r.rank}</span><em>${r.me ? "TU" : r.tag}</em><b>${pct(r.score / 10000)}</b></li>`)
+    .map((r) => `<li class="${r.me ? "me" : ""}"><span>${r.rank}</span><em>${r.me ? "TU" : esc(scores.displayName(r))}</em><b>${pct(r.score / 10000)}</b></li>`)
     .join("");
   if (b.me && b.me.rank && !b.rows.some((r) => r.me))
     el.innerHTML += `<li class="me"><span>${b.me.rank}</span><em>TU</em><b>${pct(b.me.score / 10000)}</b></li>`;

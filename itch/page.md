@@ -37,7 +37,7 @@ EASTER EGG
 Nel prato è nascosto un nanetto d'oro, in un posto diverso a ogni partita. Trovalo e scopri cosa sblocca.
 
 CLASSIFICA
-Prima di giocare scegli un nick (o lascialo vuoto). In partita online gli altri vedono il tuo nick; la classifica pubblica è anonima.
+Prima di giocare scegli un nick (o lascialo vuoto). Il tuo nick compare in partita online e in classifica.
 
 COMANDI
 Frecce ← → o A/D per sterzare (niente mouse). M audio, P pausa (solo da solo). Da telefono: i comandi sotto il campo. Il bottone "Notte" cambia l'ora del giardino.
