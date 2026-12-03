@@ -27,6 +27,9 @@ La mia versione di Paper.io. Sei un tosaerba in un giardino rotondo: esci dal tu
 
 I punti sono la percentuale di giardino che hai tagliato. Si vince al 95%.
 
+DUE MODALITÀ
+Da solo: tu contro 10 bot. Online: lobby fino a 10 giocatori; quando ci sono almeno 3 giocatori veri parte un conto alla rovescia di 15 secondi (intanto possono entrare altri) e i posti vuoti li prendono i bot.
+
 12 PERSONAGGI
 Robottino, trattorino, ape, squalo, spazzaneve, UFO, unicorno, drago, mucca, monaco zen, discoteca e lumaca. Ognuno lascia il suo prato: lava, ghiaccio, mare, pista da discoteca e altri.
 
@@ -34,7 +37,7 @@ EASTER EGG
 Nel prato è nascosto un nanetto d'oro, in un posto diverso a ogni partita. Trovalo e scopri cosa sblocca.
 
 CLASSIFICA
-Prima di giocare scegli un nick (o lascialo vuoto). La classifica pubblica è anonima, il nick lo vedo solo io.
+Prima di giocare scegli un nick (o lascialo vuoto). In partita online gli altri vedono il tuo nick; la classifica pubblica è anonima.
 
 COMANDI
 Mouse, oppure frecce o A/D per sterzare. M audio, P pausa. Da telefono: i comandi sotto il campo. Il bottone "Notte" cambia l'ora del giardino.
@@ -43,5 +46,5 @@ Musica, suoni e modelli 3D generati nel codice.
 
 ---
 
-Day 3 of "Videogames of my childhood". My take on Paper.io: you're a lawnmower, leave your lawn, loop around and claim the garden. Don't let anyone cross your trail. Mouse or arrows to steer.
+Day 3 of "Videogames of my childhood". My take on Paper.io: you're a lawnmower, leave your lawn, loop around and claim the garden. Don't let anyone cross your trail. Play solo against 10 bots, or online: lobbies of up to 10, the countdown starts with 3 real players and bots fill the empty seats. Mouse or arrows to steer.
 ```

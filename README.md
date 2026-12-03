@@ -22,9 +22,9 @@ bun run sim     # partita di soli bot, senza grafica
 
 Due modalità dal menù: **DA SOLO** (tu contro 10 bot, tutto nel browser) e **ONLINE**.
 
-Online (`server/lobby.ts`, client in `src/net.ts`): una lobby aperta alla volta, fino a 10 posti. Con almeno 5
+Online (`server/lobby.ts`, client in `src/net.ts`): una lobby aperta alla volta, fino a 10 posti. Con almeno 3
 giocatori veri parte un conto alla rovescia di 15 s (intanto entrano altri; a 10 si parte in 3 s; se si scende sotto
-5 si ferma); al via i bot prendono i posti vuoti. La partita la gioca il server (`World` a 60 Hz, 20 invii al
+3 si ferma); al via i bot prendono i posti vuoti. La partita la gioca il server (`World` a 60 Hz, 20 invii al
 secondo): i client mandano solo la direzione e rigiocano gli eventi (`World.replay`: spawn, uscita, presa con la scia
 esatta, morte), così hanno lo stesso identico prato senza che la griglia viaggi. Gli altri sono interpolati 100 ms
 indietro, il proprio tosaerba è proiettato in avanti. Chi muore resta a guardare; la partita finisce a 95%, quando
