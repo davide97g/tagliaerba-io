@@ -151,7 +151,19 @@
       .picker .name { min-width: 200px; font-size: clamp(22px, 4vmin, 30px); }
       .picker .desc { font: 900 13px "Nunito", sans-serif; background: rgba(255, 250, 240, 0.85); border-radius: 10px; padding: 2px 8px; margin-top: 2px; }
       .cta { display: grid; gap: 8px; width: min(340px, 92vw); margin-top: 10px; }
-      .nick { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+      .nick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .nick input { grid-column: 1 / -1; }
+      .big.online { background: #3e7cc9; color: #fffaf0; }
+      #lobby { justify-content: center; gap: 12px; background: rgba(31, 42, 28, 0.35); }
+      #lobby h2 { margin: 0; font-size: clamp(34px, 8vmin, 56px); font-weight: 400; color: var(--sun); }
+      .lobby { display: grid; gap: 8px; width: min(340px, 92vw); }
+      #lobby-status { font-size: 22px; }
+      #lobby-status.go { color: var(--red); animation: pulse 0.5s ease-in-out infinite alternate; }
+      #lobby-count { font-weight: 900; font-size: 13px; opacity: 0.75; }
+      .lobby-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; text-align: left; font-weight: 900; font-size: 14px; }
+      .lobby-list li { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .lobby-list li.empty { opacity: 0.45; font-weight: 700; }
+      .lobby-list .swatch { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--c); border: 2px solid var(--ink); }
       .nick input {
         font: 900 16px "Nunito", sans-serif;
         border: 3px solid var(--ink);
@@ -288,16 +300,28 @@
       <div class="cta">
         <form id="nick" class="nick" autocomplete="off">
           <input id="nick-input" maxlength="16" placeholder="il tuo nick (facoltativo)" enterkeyhint="go" spellcheck="false" aria-label="Nick" />
-          <button id="play" class="big" type="button">GIOCA</button>
+          <button id="play" class="big" type="button">DA SOLO</button>
+          <button id="online" class="big online" type="button">ONLINE</button>
         </form>
         <button id="night" class="big night" type="button" aria-pressed="false">☾ NOTTE</button>
         <p class="hint chip" id="how">Mouse, oppure ← → (A D) per sterzare · Esci, fai il giro, rientra</p>
-        <p class="small chip">Il nick lo vede solo Davide, la classifica pubblica è anonima.</p>
+        <p class="small chip">Da solo: tu contro 10 bot. Online: fino a 10 giocatori, si parte quando siete almeno 5 e i posti vuoti li prendono i bot. In partita gli altri vedono il tuo nick; la classifica pubblica è anonima.</p>
       </div>
       <div id="title-board" class="panel">
         <div class="board-head">CLASSIFICA</div>
         <ol id="board-title-list" class="board"></ol>
       </div>
+    </div>
+
+    <div id="lobby" class="screen" hidden>
+      <h2 class="outline">ONLINE</h2>
+      <div class="panel lobby">
+        <div id="lobby-status" class="board-head">Mi collego…</div>
+        <div id="lobby-count">&nbsp;</div>
+        <ol id="lobby-list" class="lobby-list"></ol>
+        <p class="small">Si parte quando ci sono almeno 5 giocatori veri: il conto alla rovescia lascia entrare altri, fino a 10. I posti vuoti li prendono i bot.</p>
+      </div>
+      <div class="row"><button id="lobby-exit" class="big" type="button">ESCI</button></div>
     </div>
 
     <div id="over" class="screen" hidden>

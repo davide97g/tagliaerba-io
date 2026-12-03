@@ -6,7 +6,9 @@
     "build": "rm -rf dist && bun build src/main.ts --outfile dist/main.js --minify --target browser && bun -e \"const f='dist/index.html';await Bun.write(f,(await Bun.file('index.html').text()).replace('./main.js','./main.js?v='+Date.now()))\"",
     "dev": "bun run build && bunx serve dist -l 5352",
     "check": "tsc --noEmit",
-    "sim": "bun tools/sim.ts"
+    "sim": "bun tools/sim.ts",
+    "server": "bun server/lobby.ts",
+    "server:build": "bun build server/lobby.ts --target bun --outfile ../../videogiochi/lobby/tagliaerba.js"
   },
   "dependencies": {
     "three": "0.170.0"

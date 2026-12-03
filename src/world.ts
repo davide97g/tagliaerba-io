@@ -12,15 +12,17 @@ export const SPEED = 6.2; // m/s
 export const TRAIL_W = 0.6;
 const HIT = 0.42; // testa contro scia
 const HEAD = 1.0; // testa contro testa
-const SPACING = 0.4; // distanza tra i punti della scia
-const START_R = 3.2;
+export const SPACING = 0.4; // distanza tra i punti della scia
+export const START_R = 3.2;
 
-export type Cause = "self" | "cut" | "wall" | "crash" | "eaten";
+export type Cause = "self" | "cut" | "wall" | "crash" | "eaten" | "quit";
+// Gli eventi portano quello che serve a rifare le stesse operazioni sul prato altrove (online: il server gioca,
+// i client rigiocano gli eventi con World.replay e hanno lo stesso identico prato).
 export type Ev =
-  | { type: "capture"; id: number; gained: number; x: number; z: number }
+  | { type: "capture"; id: number; gained: number; x: number; z: number; trail: number[] }
   | { type: "death"; id: number; by: number; cause: Cause; x: number; z: number }
-  | { type: "spawn"; id: number }
-  | { type: "leave"; id: number };
+  | { type: "spawn"; id: number; x: number; z: number; a: number }
+  | { type: "leave"; id: number; x: number; z: number };
 
 export type Brain = {
   mode: "plan" | "out" | "back" | "hunt";
@@ -260,7 +262,7 @@ export class World {
     this.rand = rng(seed);
   }
 
-  add(name: string, color: number, player: boolean, brain: boolean): Mower {
+  add(name: string, color: number, player: boolean, brain: boolean, spawn = true): Mower {
     const r = this.rand;
     const m: Mower = {
       id: this.mowers.length + 1,
@@ -294,7 +296,7 @@ export class World {
       hz: 0,
     };
     this.mowers.push(m);
-    this.spawn(m);
+    if (spawn) this.spawn(m);
     return m;
   }
 
@@ -330,7 +332,7 @@ export class World {
     m.born = this.t;
     if (m.bot) (m.bot.mode = "plan"), (m.bot.wps = []), (m.bot.greed = 5 + r() * 9);
     this.field.disk(m.id, bx, bz, START_R);
-    this.events.push({ type: "spawn", id: m.id });
+    this.events.push({ type: "spawn", id: m.id, x: bx, z: bz, a: m.a });
   }
 
   kill(m: Mower, by: number, cause: Cause) {
@@ -367,16 +369,14 @@ export class World {
         else {
           m.out = true;
           m.trail = [px, pz];
-          this.events.push({ type: "leave", id: m.id });
+          this.events.push({ type: "leave", id: m.id, x: px, z: pz });
         }
       } else if (own) {
         const t = m.trail;
-        for (let s = 0; s + 3 < t.length; s += 2) f.segment(m.id, t[s], t[s + 1], t[s + 2], t[s + 3], TRAIL_W / 2);
-        f.segment(m.id, t[t.length - 2], t[t.length - 1], m.x, m.z, TRAIL_W / 2);
+        const gained = closeLoop(f, m.id, t, m.x, m.z);
         m.trail = [];
         m.out = false;
-        const gained = f.capture(m.id);
-        this.events.push({ type: "capture", id: m.id, gained, x: m.x, z: m.z });
+        this.events.push({ type: "capture", id: m.id, gained, x: m.x, z: m.z, trail: t });
         for (const o of this.mowers) if (o !== m && o.alive && f.count[o.id] === 0) this.kill(o, m.id, "eaten");
       } else {
         const t = m.trail;
@@ -413,6 +413,41 @@ export class World {
     }
     for (const [m, by, c] of dead) this.kill(m, by, c);
     for (const m of this.mowers) if (m.alive) m.peak = Math.max(m.peak, f.share(m.id));
+  }
+
+  // ---------- online: rigioca un evento del server ----------
+  // Stesse operazioni sul prato, nello stesso ordine: il prato resta identico a quello del server.
+  replay(e: Ev) {
+    const m = this.mowers[e.id - 1];
+    if (!m) return;
+    const f = this.field;
+    if (e.type === "spawn") {
+      m.x = m.hx = e.x;
+      m.z = m.hz = e.z;
+      m.a = m.want = e.a;
+      m.alive = true;
+      m.out = false;
+      m.trail = [];
+      m.born = this.t;
+      f.disk(m.id, e.x, e.z, START_R);
+    } else if (e.type === "leave") {
+      m.out = true;
+      m.trail = [e.x, e.z];
+    } else if (e.type === "capture") {
+      const gained = closeLoop(f, m.id, e.trail, e.x, e.z);
+      m.trail = [];
+      m.out = false;
+      this.events.push({ ...e, gained });
+      return;
+    } else if (e.type === "death") {
+      m.alive = false;
+      m.out = false;
+      m.trail = [];
+      f.clear(m.id);
+      const k = this.mowers[e.by - 1];
+      if (k && k !== m) k.kills++;
+    }
+    this.events.push(e);
   }
 
   // ---------- bot ----------
@@ -532,6 +567,13 @@ export class World {
     }
     return fallback;
   }
+}
+
+// Rientro nel proprio prato: la scia diventa prato e tutto quello che ha chiuso pure.
+function closeLoop(f: Field, id: number, t: number[], x: number, z: number): number {
+  for (let s = 0; s + 3 < t.length; s += 2) f.segment(id, t[s], t[s + 1], t[s + 2], t[s + 3], TRAIL_W / 2);
+  f.segment(id, t[t.length - 2], t[t.length - 1], x, z, TRAIL_W / 2);
+  return f.capture(id);
 }
 
 function clampIn(x: number, z: number, r: number): [number, number] {

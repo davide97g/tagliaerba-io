@@ -8,6 +8,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import * as scores from "./scores";
+import { Net, type EndWhy, type LobbyInfo, type RosterEntry } from "./net";
 import { Decor, gnome } from "./decor";
 
 const qs = new URLSearchParams(location.search);
@@ -911,10 +912,13 @@ function updateViews(dt: number, t: number) {
 }
 
 // ---------- stato ----------
-type State = "title" | "play" | "over" | "pause" | "win";
+type State = "title" | "lobby" | "play" | "over" | "pause" | "win";
 let state: State = "title";
 let world: World;
 let me: Mower | null = null;
+// solo = contro i bot nel browser; online = partita giocata dal server (server/lobby.ts), qui solo disegnata
+let mode: "solo" | "online" = "solo";
+let net: Net | null = null;
 let startT = 0;
 let lastVersion = -1;
 const camTarget = new THREE.Vector3();
@@ -992,9 +996,15 @@ function newWorld(withPlayer: boolean) {
 }
 
 function play() {
+  leaveNet();
+  mode = "solo";
   initAudio();
   hideScreens();
   newWorld(true);
+  begin();
+}
+
+function begin() {
   state = "play";
   startT = world.t;
   engineOn();
@@ -1009,10 +1019,136 @@ function play() {
 }
 
 function hideScreens() {
-  for (const id of ["title", "over", "pause"]) $(id).hidden = true;
+  for (const id of ["title", "over", "pause", "lobby"]) $(id).hidden = true;
+}
+
+// ---------- online ----------
+function leaveNet() {
+  if (net) net.close();
+  net = null;
+}
+
+function playOnline() {
+  leaveNet();
+  mode = "online";
+  initAudio();
+  sfx.select();
+  hideScreens();
+  $("lobby").hidden = false;
+  $("lobby-status").textContent = "Mi collego…";
+  $("lobby-count").textContent = "";
+  $("lobby-list").innerHTML = "";
+  state = "lobby";
+  const p = scores.player();
+  const n = new Net(p.id, p.nick || "", skin);
+  net = n;
+  n.onLobby = (l) => n === net && showLobby(l);
+  n.onStart = (you, seed, roster, ev) => n === net && startOnline(n, you, seed, roster, ev);
+  n.onEnd = (winner, why) => n === net && endOnline(winner, why);
+  n.onError = (msg) => {
+    if (n !== net) return;
+    leaveNet();
+    if (state === "lobby") toTitle();
+    showToast(msg);
+  };
+  n.onClose = () => {
+    if (n !== net) return;
+    net = null;
+    if (state === "lobby") {
+      toTitle();
+      showToast("Server non raggiungibile");
+    } else if (state === "play" && me) {
+      overOnline("CONNESSIONE PERSA", "Il server non risponde più");
+    }
+  };
+}
+
+function showLobby(l: LobbyInfo) {
+  if (state !== "lobby") return;
+  const n = l.players.length;
+  const missing = Math.max(0, l.min - n);
+  $("lobby-status").textContent =
+    l.left !== null ? `Si parte tra ${l.left}…` : missing === 1 ? "Manca 1 giocatore" : `Mancano ${missing} giocatori`;
+  $("lobby-status").classList.toggle("go", l.left !== null);
+  $("lobby-count").textContent = `${n}/${l.max} · minimo ${l.min} veri, il resto bot`;
+  const list = $("lobby-list");
+  list.innerHTML = "";
+  for (const pl of l.players) {
+    const li = document.createElement("li");
+    const c = document.createElement("i");
+    c.className = "swatch";
+    c.style.setProperty("--c", `#${new THREE.Color(KINDS[pl.kind]?.color ?? 0xffffff).getHexString()}`);
+    li.append(c, document.createTextNode(pl.nick || "anonimo"));
+    list.append(li);
+  }
+  for (let i = n; i < l.max; i++) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = i < l.min ? "in attesa…" : "bot";
+    list.append(li);
+  }
+  if (l.left !== null && l.left <= 3) sfx.select();
+}
+
+function startOnline(n: Net, you: number, seed: number, roster: RosterEntry[], ev: Ev[]) {
+  hideScreens();
+  world = new World(1);
+  world.respawnBots = false;
+  decor.reset((seed % 997) + 1);
+  me = null;
+  kindOf.length = 0;
+  for (const r of roster) {
+    const m = world.add(r.name, KINDS[r.kind].color, r.id === you, false, false);
+    kindOf[m.id] = r.kind;
+    if (r.id === you) me = m;
+  }
+  n.attach(world);
+  for (const e of ev) world.replay(e);
+  world.events.length = 0;
+  setPalette(world);
+  buildViews(world);
+  bake(world.field, true);
+  retarget(world.field, true);
+  lastVersion = world.field.version;
+  follow = me ?? world.mowers[0];
+  camTarget.set(follow.x, 0, follow.z);
+  placeCamera(100);
+  placeEgg();
+  begin();
+}
+
+function endOnline(winner: number | null, why: EndWhy) {
+  // prima tutto quello che il server ha già deciso (la morte che ha chiuso la partita, la presa che l'ha vinta)
+  net?.flush();
+  for (const e of world.events) handle(e);
+  world.events.length = 0;
+  if (state !== "play" || !me) return;
+  if (winner === me.id) return win();
+  const w = winner ? world.mowers[winner - 1] : null;
+  if (why === "win" && w) overOnline("FINE PARTITA", `${w.name} si è preso il giardino`);
+  else overOnline("TEMPO SCADUTO", w ? `Vince ${w.name}` : "Partita finita");
+}
+
+function overOnline(reason: string, why: string) {
+  if (!me) return;
+  state = "over";
+  overAt = performance.now();
+  engineOff();
+  sfx.over();
+  $("reason").textContent = reason;
+  $("why").textContent = why;
+  finish(me.peak, Math.round(world.t - startT));
+}
+
+// RIPROVA: un'altra partita nella stessa modalità
+function retry() {
+  if (mode === "online") playOnline();
+  else play();
 }
 
 function toTitle() {
+  leaveNet();
+  mode = "solo";
   engineOff();
   musicFull(false);
   hideScreens();
@@ -1058,8 +1194,8 @@ function feed(html: string) {
   window.setTimeout(() => el.remove(), 5000);
 }
 const dot = (m: Mower) => `<i style="background:#${new THREE.Color(m.color).getHexString()}"></i>`;
-const who = (m: Mower) => (m.player ? "<b>TU</b>" : m.name);
-const FEED_CAUSE: Record<Cause, string> = { cut: "✂", crash: "💥", eaten: "🍽", self: "🌀", wall: "🌳" };
+const who = (m: Mower) => (m === me ? "<b>TU</b>" : m.name);
+const FEED_CAUSE: Record<Cause, string> = { cut: "✂", crash: "💥", eaten: "🍽", self: "🌀", wall: "🌳", quit: "🚪" };
 
 // ---------- eventi del mondo ----------
 const REASONS: Record<Cause, (k: string) => string> = {
@@ -1068,6 +1204,7 @@ const REASONS: Record<Cause, (k: string) => string> = {
   wall: () => "Dritto nella siepe",
   crash: (k) => `Frontale con ${k}`,
   eaten: (k) => `${k} ti ha mangiato tutto il prato`,
+  quit: () => "Sei uscito dalla partita",
 };
 
 function handle(e: Ev) {
@@ -1123,7 +1260,7 @@ function handle(e: Ev) {
     const k = world.mowers[e.by - 1];
     if (state === "play")
       feed(
-        e.cause === "wall" || e.cause === "self" || !k || k === m
+        e.cause === "wall" || e.cause === "self" || e.cause === "quit" || !k || k === m
           ? `${dot(m)}${who(m)} <s>${FEED_CAUSE[e.cause]}</s>`
           : `${dot(k)}${who(k)} <s>${FEED_CAUSE[e.cause]}</s> ${dot(m)}${who(m)}`,
       );
@@ -1318,8 +1455,8 @@ function updateHud(dt: number) {
 }
 function li(m: Mower, s: number, rank: number) {
   const c = "#" + new THREE.Color(m.color).getHexString();
-  const name = m.player ? "TU" : m.name;
-  return `<li class="${m.player ? "me" : ""}"><i style="background:${c}"></i><em>${rank}. ${name}</em><b>${pct(s)}</b></li>`;
+  const name = m === me ? "TU" : m.name;
+  return `<li class="${m === me ? "me" : ""}"><i style="background:${c}"></i><em>${rank}. ${name}</em><b>${pct(s)}</b></li>`;
 }
 
 // ---------- camera ----------
@@ -1435,7 +1572,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyM") muteToggle();
   if ((e.code === "KeyP" || e.code === "Escape") && (state === "play" || state === "pause")) togglePause();
   if ((e.code === "Space" || e.code === "Enter") && !e.repeat) {
-    if ((state === "over" || state === "win") && performance.now() - overAt > 700) play();
+    if ((state === "over" || state === "win") && performance.now() - overAt > 700) retry();
     else if (state === "title") startFromTitle();
     e.preventDefault();
   }
@@ -1496,6 +1633,7 @@ $("mute").addEventListener("click", (e) => {
 });
 
 function togglePause() {
+  if (mode === "online") return; // la partita online non si ferma
   if (state === "play") {
     state = "pause";
     $("pause").hidden = false;
@@ -1559,7 +1697,13 @@ $("nick").addEventListener("submit", (e) => {
   e.preventDefault();
   startFromTitle();
 });
-$("retry").addEventListener("click", play);
+$("retry").addEventListener("click", retry);
+$("online").addEventListener("click", () => {
+  scores.setNick(nickInput.value);
+  nickInput.blur();
+  playOnline();
+});
+$("lobby-exit").addEventListener("click", toTitle);
 $("menu").addEventListener("click", toTitle);
 
 // ---------- easter egg: il nanetto d'oro ----------
@@ -1660,12 +1804,20 @@ function frame(now: number) {
   clock += dt;
   if (state !== "pause") {
     steer(dt);
-    const n = Math.max(1, Math.ceil(dt / STEP - 1e-6));
-    for (let k = 0; k < n; k++) {
-      if (!coverMode && !FREEZE) world.step(dt / n);
+    if (net && net.world === world) {
+      if (me && me.alive && state === "play") net.steer(me.want);
+      net.render(now);
       for (const e of world.events) handle(e);
       world.events.length = 0;
-      if (state === "title" && follow && !follow.alive) follow = world.mowers.find((m) => m.alive) ?? follow;
+      if (follow && !follow.alive && state !== "play") follow = world.mowers.find((m) => m.alive) ?? follow;
+    } else {
+      const n = Math.max(1, Math.ceil(dt / STEP - 1e-6));
+      for (let k = 0; k < n; k++) {
+        if (!coverMode && !FREEZE) world.step(dt / n);
+        for (const e of world.events) handle(e);
+        world.events.length = 0;
+        if (state === "title" && follow && !follow.alive) follow = world.mowers.find((m) => m.alive) ?? follow;
+      }
     }
     if (state === "play" && me && me.alive) {
       engineSet(me.out);
@@ -1710,6 +1862,23 @@ $("night").addEventListener("click", (e) => {
 addEventListener("keydown", (e) => {
   if (e.code === "KeyN" && (e.target as HTMLElement).tagName !== "INPUT") $("night").click();
 });
+
+// per i test headless: stato e impronta del prato (online deve essere uguale su tutti i client)
+(window as unknown as { __pm: unknown }).__pm = {
+  state: () => state,
+  mode: () => mode,
+  me: () => (me ? { id: me.id, alive: me.alive, share: world.field.share(me.id) } : null),
+  hash: () => {
+    let h = 2166136261;
+    const o = world.field.owner;
+    for (let k = 0; k < o.length; k++) h = Math.imul(h ^ o[k], 16777619);
+    return (h >>> 0).toString(16);
+  },
+  t: () => world.t,
+  drain: () => net?.flush(),
+  want: (a: number) => me && (me.want = a),
+  alive: () => world.mowers.filter((m) => m.alive).length,
+};
 
 addEventListener("resize", resize);
 resize();
