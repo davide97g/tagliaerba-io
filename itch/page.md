@@ -40,11 +40,11 @@ CLASSIFICA
 Prima di giocare scegli un nick (o lascialo vuoto). In partita online gli altri vedono il tuo nick; la classifica pubblica è anonima.
 
 COMANDI
-Mouse, oppure frecce o A/D per sterzare. M audio, P pausa. Da telefono: i comandi sotto il campo. Il bottone "Notte" cambia l'ora del giardino.
+Frecce ← → o A/D per sterzare (niente mouse). M audio, P pausa (solo da solo). Da telefono: i comandi sotto il campo. Il bottone "Notte" cambia l'ora del giardino.
 
 Musica, suoni e modelli 3D generati nel codice.
 
 ---
 
-Day 3 of "Videogames of my childhood". My take on Paper.io: you're a lawnmower, leave your lawn, loop around and claim the garden. Don't let anyone cross your trail. Play solo against 10 bots, or online: lobbies of up to 10, the countdown starts with 3 real players and bots fill the empty seats. Mouse or arrows to steer.
+Day 3 of "Videogames of my childhood". My take on Paper.io: you're a lawnmower, leave your lawn, loop around and claim the garden. Don't let anyone cross your trail. Play solo against 10 bots, or online: lobbies of up to 10, the countdown starts with 3 real players and bots fill the empty seats. Arrow keys (or A/D) to steer, no mouse.
 ```

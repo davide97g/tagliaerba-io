@@ -1515,45 +1515,43 @@ function placeCamera(dt: number) {
 
 // ---------- input ----------
 const keys = new Set<string>();
-let mouse: { x: number; y: number } | null = null;
-const ray = new THREE.Raycaster();
-const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-const hit = new THREE.Vector3();
 const hasPad = matchMedia("(pointer: coarse)").matches || qs.has("touch");
 let padDir: number | null = null;
 
 // Tastiera = sterzo vero: sinistra/destra girano finché le tieni, a qualsiasi angolo.
 // Un tocco breve corregge di poco, tenendo premuto la curva si stringe.
 let keyHold = 0;
+let keyWant = 0;
+let keySide = 0;
 function steer(dt: number) {
   if (!me || !me.alive || me.bot) return;
   let side = 0;
   if (keys.has("ArrowLeft") || keys.has("KeyA")) side -= 1;
   if (keys.has("ArrowRight") || keys.has("KeyD")) side += 1;
   if (side) {
+    // la direzione voluta si accumula da quando premi (online me.a arriva dal server in ritardo: ripartire ogni
+    // volta da lì renderebbe la curva più lenta)
+    if (keyHold === 0 || keySide !== side) keyWant = me.a;
+    keySide = side;
     keyHold += dt;
     const rate = 2.4 + Math.min(1, keyHold / 0.35) * 3.4; // rad/s
-    me.want = me.a + side * rate * dt;
+    keyWant += side * rate * dt;
+    // mai più di ~mezzo giro avanti al tosaerba vero (se il server è lento non si accumula una piroetta)
+    let lead = (keyWant - me.a) % (Math.PI * 2);
+    if (lead > Math.PI) lead -= Math.PI * 2;
+    if (lead < -Math.PI) lead += Math.PI * 2;
+    if (Math.abs(lead) > 1.2) keyWant = me.a + Math.sign(lead) * 1.2;
+    me.want = keyWant;
     return;
   }
+  keySide = 0;
   keyHold = 0;
-  if (keys.size && !mouse && padDir === null) {
+  if (keys.size && padDir === null) {
     me.want = me.a; // frecce su/giù o rilascio: dritto
     return;
   }
-  if (padDir !== null) {
-    me.want = padDir;
-    return;
-  }
-  if (mouse) {
-    const r = canvas.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((mouse.x - r.left) / r.width) * 2 - 1, -((mouse.y - r.top) / r.height) * 2 + 1), camera);
-    if (ray.ray.intersectPlane(plane, hit)) {
-      const dx = hit.x - me.x;
-      const dz = hit.z - me.z;
-      if (dx * dx + dz * dz > 0.6) me.want = Math.atan2(dz, dx);
-    }
-  }
+  // niente mouse: si sterza solo con le frecce (o A/D), sul telefono col joystick
+  if (padDir !== null) me.want = padDir;
 }
 
 addEventListener("keydown", (e) => {
@@ -1566,12 +1564,14 @@ addEventListener("keydown", (e) => {
   }
   if (e.code.startsWith("Arrow") || ["KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) {
     keys.add(e.code);
-    mouse = null;
     e.preventDefault();
   }
   if (e.code === "KeyM") muteToggle();
+  if (e.code === "KeyO" && state === "title") $("online").click(); // online senza mouse
+  if (e.code === "Escape" && state === "lobby") toTitle();
   if ((e.code === "KeyP" || e.code === "Escape") && (state === "play" || state === "pause")) togglePause();
   if ((e.code === "Space" || e.code === "Enter") && !e.repeat) {
+    if ((e.target as HTMLElement).tagName === "BUTTON") return; // il bottone col focus fa il suo
     if ((state === "over" || state === "win") && performance.now() - overAt > 700) retry();
     else if (state === "title") startFromTitle();
     e.preventDefault();
@@ -1579,9 +1579,6 @@ addEventListener("keydown", (e) => {
   if (state === "title" && (e.code === "ArrowLeft" || e.code === "ArrowRight")) changeSkin(e.code === "ArrowLeft" ? -1 : 1);
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
-canvas.addEventListener("pointermove", (e) => {
-  if (e.pointerType === "mouse") mouse = { x: e.clientX, y: e.clientY };
-});
 
 const padbar = $("padbar");
 const stick = $("stick");
@@ -1867,7 +1864,7 @@ addEventListener("keydown", (e) => {
 (window as unknown as { __pm: unknown }).__pm = {
   state: () => state,
   mode: () => mode,
-  me: () => (me ? { id: me.id, alive: me.alive, share: world.field.share(me.id) } : null),
+  me: () => (me ? { id: me.id, alive: me.alive, share: world.field.share(me.id), a: me.a, x: me.x, z: me.z } : null),
   hash: () => {
     let h = 2166136261;
     const o = world.field.owner;

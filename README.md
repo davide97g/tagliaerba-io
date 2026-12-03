@@ -39,5 +39,5 @@ Il client va su `ws://localhost:8796` quando la pagina è su localhost (`?lobby=
 `wss://videogiochi.davideghiotto.it/lobby/tagliaerba`. Per i test: `window.__pm` (stato, impronta del prato `hash()`,
 `drain()`, `want(a)`).
 
-Comandi: mouse, frecce o WASD per sterzare, M audio, P pausa. Telefono: joystick nella barra sotto il prato.
+Comandi: solo tastiera, ← → o A/D per sterzare (niente mouse), Spazio da solo, O online, M audio, P pausa. Telefono: joystick nella barra sotto il prato.
 Per i test: `?bot` (autopilota), `?play`, `?seed=N`, `?t=S` (salta avanti S secondi), `?touch`.
